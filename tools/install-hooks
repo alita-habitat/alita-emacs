@@ -1,0 +1,48 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+root=$(git rev-parse --show-toplevel)
+if [ "$root" != "$(pwd -P)" ]; then
+    echo "Run this installer from the Alita Emacs repository" >&2
+    exit 1
+fi
+if git config --get core.hooksPath >/dev/null; then
+    echo "Existing core.hooksPath preserved. Chain tools/pre-commit explicitly." >&2
+    exit 1
+fi
+
+# Resolve the common Git directory only. Git may canonicalize a hooks link.
+hooks=$(git rev-parse --path-format=absolute --git-common-dir)/hooks
+if [ -L "$hooks" ]; then
+    echo "Refusing symlinked hooks directory: $hooks" >&2
+    exit 1
+fi
+hook=$hooks/pre-commit
+command -v python3 >/dev/null
+mkdir -p "$hooks"
+# Serialize installers and stage the replacement on the same filesystem.
+staging=$hooks/.alita-pre-commit-install
+if ! mkdir "$staging"; then
+    printf 'Could not lock the Alita hook installer at %s\n' "$staging" >&2
+    exit 1
+fi
+trap 'rm -f "$staging/pre-commit"; rmdir "$staging"' EXIT
+trap 'exit 1' HUP INT TERM
+
+cp tools/pre-commit "$staging/pre-commit"
+chmod 700 "$staging/pre-commit"
+
+if [ -e "$hook" ] || [ -L "$hook" ]; then
+    if [ ! -L "$hook" ] && [ -f "$hook" ]; then
+        if cmp -s "$staging/pre-commit" "$hook" && [ -x "$hook" ]; then
+            printf 'Alita pre-commit is already enabled at %s\n' "$hook"
+            exit 0
+        fi
+    fi
+    printf 'Existing hook preserved at %s. Chain tools/pre-commit explicitly.\n' "$hook" >&2
+    exit 1
+fi
+
+# Linking publishes the complete script without clobbering a concurrent install.
+ln "$staging/pre-commit" "$hooks"
+printf 'Enabled Alita pre-commit at %s\n' "$hook"

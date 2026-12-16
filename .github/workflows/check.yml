@@ -1,0 +1,54 @@
+name: Alita Emacs
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check changed lines
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            BASE=$(git merge-base "$BASE" "$HEAD_SHA")
+          elif [[ "$BASE" =~ ^0+$ ]]; then
+            BASE=$(git hash-object -t tree /dev/null)
+          fi
+          git diff --check "$BASE" "$HEAD_SHA"
+          echo "PASS whitespace $BASE..$HEAD_SHA"
+      - name: Build native Emacs 31.1
+        run: bash tools/build-ci-emacs
+      - name: Install hc for the startup probe
+        env:
+          HC_VERSION: '0.1.23'
+          HC_INSTALL_DIR: ${{ runner.temp }}/hc-bin
+        run: |
+          curl -fsSL https://releases.herdr.dev/core/install.sh -o "$RUNNER_TEMP/install-hc.sh"
+          echo "9d29a920d796d11b00fde9ab0958b616179d88acc25edf0fde8b574bde0227d2  $RUNNER_TEMP/install-hc.sh" | shasum -a 256 -c -
+          sh "$RUNNER_TEMP/install-hc.sh"
+          test "$("$HC_INSTALL_DIR/hc" --version)" = "hc $HC_VERSION"
+          echo "$HC_INSTALL_DIR" >> "$GITHUB_PATH"
+      - name: Test failure handling and staged snapshots
+        run: sh test/check-gates.sh
+      - name: Check installation, startup and caches
+        run: make check

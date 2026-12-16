@@ -1,0 +1,7 @@
+/user-lisp/
+/eln-cache/
+*.elc
+*.eln
+*~
+.DS_Store
+/package-sources.el

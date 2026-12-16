@@ -1,0 +1,40 @@
+;;; matrix-theme.el --- Matrix colors and artwork -*- lexical-binding: t; -*-
+(deftheme matrix "Green rain on a dark background.")
+
+(custom-theme-set-faces 'matrix
+  '(default ((t :foreground "#cfe5d9" :background "#070e0b")))
+  '(cursor ((t :background "#66fb93")))
+  '(fringe ((t :background "#070e0b")))
+  '(region ((t :foreground "#eaffef" :background "#245339")))
+  '(hl-line ((t :background "#101e16")))
+  '(alita-file-tree-guide ((t :foreground "#547960")))
+  '(alita-file-tree-current-line ((t :foreground "#98ffc1" :background "#143522")))
+  '(mode-line ((t :foreground "#a4ffbf" :background "#16452b" :box nil :height 1.0 :weight normal :underline nil)))
+  '(mode-line-active ((t :foreground "#a4ffbf" :background "#16452b" :box nil :height 1.0 :weight normal :underline nil)))
+  '(mode-line-inactive ((t :foreground "#719782" :background "#0c1911" :box nil :height 1.0 :weight normal :underline nil)))
+  '(tab-bar ((t :foreground "#a4c5af" :background "#101a14" :box nil :height 1.0 :weight normal :underline nil)))
+  '(tab-bar-tab ((t :foreground "#74ff9c" :background "#163321" :box nil :height 1.0 :weight normal :underline nil)))
+  '(tab-bar-tab-inactive ((t :foreground "#97b6a4" :background "#101a14" :box nil :height 1.0 :weight normal :underline nil)))
+  '(vertical-border ((t :foreground "#233c2e")))
+  '(shadow ((t :foreground "#80a28c")))
+  '(minibuffer-prompt ((t :foreground "#67ff95")))
+  '(highlight ((t :foreground "#adffca" :background "#153520")))
+  '(vertico-current ((t :foreground "#a5ffc0" :background "#184127")))
+  '(font-lock-keyword-face ((t :foreground "#76efa3")))
+  '(font-lock-string-face ((t :foreground "#bee794")))
+  '(ui-icon ((t :foreground "#64d890")))
+  '(ui-dashboard-heading ((t :foreground "#78e599" :weight bold)))
+  '(ui-dashboard-link ((t :foreground "#bedaca")))
+  '(ui-dashboard-action ((t :background "#11291c" :foreground "#a0efbb" :box (:line-width 1 :color "#28533a"))))
+  '(ui-dashboard-action-hover ((t :background "#67eb96" :foreground "#081b12" :box (:line-width 1 :color "#67eb96")))))
+
+(custom-theme-set-variables 'matrix
+  '(alita-file-tree-folder-colors ["#92deae" "#7ccaa4" "#b7e9bf"])
+  (let ((dir (expand-file-name "assets/" (file-name-directory load-file-name))))
+    (list 'ui-dashboard-animation
+          (list 'quote (list :sheet (expand-file-name "rain.png" dir)
+                             :still (expand-file-name "rest.png" dir)
+                             :columns 6 :rows 10 :ratio (/ 241.0 861)
+                             :interval 0.067)))))
+
+(provide-theme 'matrix)
