@@ -37,13 +37,24 @@
 
 (defvar herdr-layout-view-state-directory)
 
+(defun alita-integrations-herdr--load-frontend ()
+  "Load the Herdr frontend with room for first-load allocations."
+  (let ((gc-cons-threshold (max gc-cons-threshold (* 16 1024 1024))))
+    (require 'herdr-emacs nil 'noerror)))
+
 (unless (or (locate-library "herdr-commands-public")
             (and (locate-library "herdr-emacs")
-                 (require 'herdr-emacs nil 'noerror)))
+                 (alita-integrations-herdr--load-frontend)))
   (user-error "Herdr Emacs is unavailable. Check %s or the installed package"
               (expand-file-name "user-lisp/herdr-emacs" user-emacs-directory)))
 
 (require 'herdr-commands-public)
+
+;; The public command still owns the lifecycle.  Restore the normal GC
+;; threshold before it starts Ghostel or connects to Core.
+(advice-add 'alita-herdr-start :before
+            (lambda (&rest _) (alita-integrations-herdr--load-frontend))
+            '((name . alita-integrations-herdr-load-frontend)))
 
 ;; Preserve the personal local View cache location without making the
 ;; package depend on any emacs.d-only variable.

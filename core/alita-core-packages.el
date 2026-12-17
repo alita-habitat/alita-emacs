@@ -31,7 +31,11 @@
     (package-vc-install specification revision)))
 
 (defun alita-core-packages--activate-installed (packages)
-  "Activate PACKAGES without initializing the package manager when possible."
+  "Activate eligible installed packages without reading archive catalogs.
+Respect `package-load-list', including disabled local shadows.  Return
+non-nil if every requested entry in PACKAGES is active and its library
+is available.  Return nil when the fast path is unavailable or incomplete
+so the caller can use normal initialization and install missing packages."
   (let ((cache (concat package-quickstart-file "c")))
     (when (and (not (bound-and-true-p package--initialized))
                (or (not package-quickstart)
