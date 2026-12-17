@@ -98,7 +98,6 @@ canonical source paths for the cache worker."
 
 (defun alita-user-lisp-shadow-installed (entries)
   "Prevent installed copies of ENTRIES from contributing autoloads."
-  (require 'package)
   (dolist (entry entries)
     (let ((package (car entry)))
       (when (seq-some
@@ -109,6 +108,8 @@ canonical source paths for the cache worker."
                      (concat "\\`" (regexp-quote (symbol-name package))
                              "\\(?:-[0-9].*\\)?\\'"))))
              (cons package-user-dir package-directory-list))
+        ;; Initialize the activation settings without loading the installer.
+        (require 'package-activate)
         ;; Emacs can read an existing quickstart even when its flag is nil.
         ;; Use a separate path so startup cannot read the unfiltered index.
         (unless (string-suffix-p ".local-shadow" package-quickstart-file)
