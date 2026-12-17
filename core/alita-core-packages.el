@@ -30,12 +30,15 @@
           (cons name (ensure-elpa--without-key properties :rev))))
     (package-vc-install specification revision)))
 
-(defun alita-core-packages--activate-cached (packages)
-  "Use Emacs quickstart only for a current, complete local installation."
+(defun alita-core-packages--activate-installed (packages)
+  "Activate PACKAGES without initializing the package manager when possible."
   (let ((cache (concat package-quickstart-file "c")))
-    (when (and (bound-and-true-p package-quickstart) (file-readable-p cache)
-               (not (file-newer-than-file-p package-user-dir cache))
-               (not (bound-and-true-p package--initialized)))
+    (when (and (not (bound-and-true-p package--initialized))
+               (or (not package-quickstart)
+                   (and (file-readable-p cache)
+                        (not (file-newer-than-file-p package-user-dir cache)))))
+      ;; With local shadows we cannot use the combined autoloads.  Emacs
+      ;; can still activate the installed packages without reading archives.
       (unless (bound-and-true-p package--activated)
         (package-activate-all))
       (seq-every-p
@@ -64,7 +67,7 @@ Each item is either an ELPA package symbol or a package-vc descriptor:
   (PACKAGE :url URL :lisp-dir DIRECTORY :rev REVISION)
 
 The package name remains a flat entry in the caller's package list."
-  (unless (alita-core-packages--activate-cached packages)
+  (unless (alita-core-packages--activate-installed packages)
     (require 'package)
     (unless package--initialized
       (package-initialize))

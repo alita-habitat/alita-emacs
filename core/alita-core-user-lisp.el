@@ -108,9 +108,8 @@ canonical source paths for the cache worker."
                      (concat "\\`" (regexp-quote (symbol-name package))
                              "\\(?:-[0-9].*\\)?\\'"))))
              (cons package-user-dir package-directory-list))
-        ;; Only a collision needs package.el's load-list settings.  The
-        ;; ordinary quickstart path can activate packages without package.el.
-        (require 'package)
+        ;; Initialize the activation settings without loading the installer.
+        (require 'package-activate)
         ;; Emacs can read an existing quickstart even when its flag is nil.
         ;; Use a separate path so startup cannot read the unfiltered index.
         (unless (string-suffix-p ".local-shadow" package-quickstart-file)
