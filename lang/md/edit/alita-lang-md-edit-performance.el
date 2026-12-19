@@ -1,4 +1,4 @@
-;;; alita-languages-markdown-performance.el --- Markdown Performance -*- lexical-binding: t; -*-
+;;; alita-lang-md-edit-performance.el --- Markdown Performance -*- lexical-binding: t; -*-
 
 ;; markdown-mode builds its entire candidate list eagerly, probing two
 ;; grammar libraries per fence even when neither mode could be selected.
@@ -34,4 +34,4 @@
     (advice-add fn :around #'markdown-performance--paint-links))
   (advice-add 'markdown-convert-wiki-link-to-filename :around #'markdown-performance--link-target))
 
-(provide 'alita-languages-markdown-performance)
+(provide 'alita-lang-md-edit-performance)

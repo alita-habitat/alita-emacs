@@ -1,8 +1,7 @@
 ;;; alita-languages.el --- Language configuration entry -*- lexical-binding: t; -*-
 
-(use-package alita-languages-markdown
-  :if (package-installed-p 'markdown-mode)
-  :load-path "languages/markdown"
+(use-package alita-lang-md
+  :load-path "lang/md"
   :demand t)
 
 ;; Keep code actions available through ElDoc and M-x without gutter icons.

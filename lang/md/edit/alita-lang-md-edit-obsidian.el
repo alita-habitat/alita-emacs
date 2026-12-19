@@ -1,7 +1,9 @@
-;;; alita-languages-markdown-obsidian.el --- Obsidian wiki links -*- lexical-binding: t; -*-
+;;; alita-lang-md-edit-obsidian.el --- Obsidian wiki links -*- lexical-binding: t; -*-
 
-(require 'seq)
 (require 'subr-x)
+
+(require 'alita-lang-md-shared-vault)
+(require 'alita-lang-md-shared-link)
 
 (defvar obsidian-markdown-following-link nil)
 (defvar-local obsidian-markdown-buffer-p nil
@@ -11,11 +13,7 @@
   "Record Vault membership for the current Markdown buffer."
   (setq obsidian-markdown-buffer-p
         (and buffer-file-name
-             (let ((locate-dominating-stop-dir-regexp "\\`\\'"))
-               (locate-dominating-file
-                (file-name-directory buffer-file-name)
-                (lambda (directory)
-                  (file-directory-p (expand-file-name ".obsidian" directory)))))
+             (alita-md-vault-root buffer-file-name)
              t)))
 
 (defun obsidian-markdown-follow-wiki-link (follow name &optional other)
@@ -47,26 +45,9 @@ When OTHER is non-nil, switch to the next window before opening it."
   "Look for FILENAME from DIRECTORY up to the Vault root.
 When SKIP-CURRENT is non-nil, the native resolver already searched
 the starting subtree for FILENAME."
-  (let* ((suffix (concat "/" (string-remove-prefix "./" filename)))
-         (regexp (concat "\\`" (regexp-quote (file-name-nondirectory filename)) "\\'"))
-         previous
-         found)
-    (while (and directory (not found))
-      (unless (and skip-current (not previous))
-        (setq found
-              (seq-find
-               (lambda (candidate) (string-suffix-p suffix candidate))
-               (directory-files-recursively
-                directory regexp nil
-                (lambda (subdirectory)
-                  (not (equal (file-name-as-directory subdirectory) previous)))))))
-      (let ((parent (file-name-directory (directory-file-name directory))))
-        (setq previous directory
-              directory (unless (or found (equal directory parent)
-                                    (file-directory-p
-                                     (expand-file-name ".obsidian" directory)))
-                          parent))))
-    found))
+  (when-let* ((root (alita-md-vault-root (file-name-as-directory directory))))
+    (alita-md-link-nearest root directory
+                           (list (string-remove-prefix "./" filename)) skip-current)))
 
 (defun obsidian-markdown-resolve-wiki-link (resolve name)
   "Use RESOLVE for NAME, then try the Vault fallback when following a link."
@@ -119,4 +100,4 @@ the starting subtree for FILENAME."
   (advice-add 'markdown-convert-wiki-link-to-filename
               :around #'obsidian-markdown-resolve-wiki-link))
 
-(provide 'alita-languages-markdown-obsidian)
+(provide 'alita-lang-md-edit-obsidian)

@@ -83,6 +83,8 @@
   (dolist (pkg '(markdown-mode ef-themes consult orderless vertico vertico-posframe
                  kkp ace-jump-mode ace-window multiple-cursors dashboard nerd-icons ghostel))
     (should (package-installed-p pkg)))
+  (load (expand-file-name "test/md-routing.el" user-emacs-directory))
+  (alita-test-md-routing)
   (call-interactively #'ui-toggle-file-tree)
   (should (alita-install-test--tree-visible))
   (call-interactively #'ui-toggle-file-tree)
@@ -142,4 +144,22 @@
          (_ (error "Unknown install regression action: %s" action)))))))
 
 (load (expand-file-name "strict-ert.el" (file-name-directory load-file-name)))
-(alita-check-run '(alita-install-regression))
+;; Keep the real reader out of both the cold autoload probe and config startup.
+;; Standalone has its own Emacs process and uses only local fixtures.
+(if (not (equal (getenv "ALITA_INSTALL_ACTION") "standalone"))
+    (alita-check-run '(alita-install-regression))
+  (let ((dir (file-name-directory load-file-name)))
+    (dolist (suite '("alita-obsidian-navigation" "md-shared-link"
+                     "obsidian-bases" "obsidian-core" "obsidian-dashboard-layout"
+                     "obsidian-embed" "obsidian-image-fit" "obsidian-image-service"
+                     "obsidian-image-slice" "obsidian-image-view" "obsidian-layout"
+                     "obsidian-offline" "obsidian-reader-resize" "obsidian-render"
+                     "obsidian-spacing" "obsidian-style" "obsidian-video"))
+      (load (expand-file-name (concat suite "-tests.el") dir))))
+  ;; Editable source buffers need no external Markdown mode in this phase.
+  (let ((auto-mode-alist (cons '("\\.md\\'" . text-mode) auto-mode-alist)))
+    (alita-check-run '(alita-install-regression
+                       alita-obsidian-render-prose alita-obsidian-render-table-list
+                       obs-integration-table-tiny-window alita-nav-async-history
+                       alita-image-service-cache-and-force alita-embed-resize
+                       obs-core-stream-and-stale obs-core-cancel-reader-and-isolate-timeout))))

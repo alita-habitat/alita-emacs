@@ -1,4 +1,4 @@
-;;; alita-languages-markdown-xref.el --- Markdown xref chain -*- lexical-binding: t; -*-
+;;; alita-lang-md-edit-xref.el --- Markdown xref chain -*- lexical-binding: t; -*-
 
 (require 'xref)
 (require 'cl-lib)
@@ -63,4 +63,4 @@
 
 (add-hook 'markdown-mode-hook #'markdown-xref-backend-setup)
 
-(provide 'alita-languages-markdown-xref)
+(provide 'alita-lang-md-edit-xref)
