@@ -214,7 +214,9 @@ Return a function that cancels decoding and removes any temporary output."
           (cond
            ((and (eq system-type 'darwin) (executable-find "sips"))
             (setq output (make-temp-file "obsidian-decode-" nil ".png"))
-            (list "sips" "-s" "format" "png" "-Z" "1" file "--out" output))
+            ;; A proportional one-pixel limit can round the short side to zero.
+            ;; Only the disposable decode probe needs fixed dimensions.
+            (list "sips" "-s" "format" "png" "-z" "1" "1" file "--out" output))
            ((executable-find "magick") (list "magick" (concat file "[0]") "null:"))
            ((executable-find "ffmpeg")
             (list "ffmpeg" "-v" "error" "-xerror" "-nostdin" "-protocol_whitelist" "file"

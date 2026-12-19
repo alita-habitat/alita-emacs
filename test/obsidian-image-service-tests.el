@@ -195,6 +195,27 @@ esac\n"))
             (should (stringp (cadar results)))))))))
 
 (ert-deftest alita-image-service-refresh-at-point ()
+  ;; Exercise real replacement decoding for 960x480, 1x1024 and 1024x1 PNGs.
+  (alita-image-test-with
+    (alita-obsidian-service-image-fetch url callback)
+    (alita-image-test-wait (lambda () results))
+    (let ((cached (caar results)))
+      (dolist (encoded
+               '("iVBORw0KGgoAAAANSUhEUgAAA8AAAAHgAQAAAABCnjkpAAAAT0lEQVR4nO3BgQAAAADDoPlT3+AEVQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8Azi4AABNIpbGAAAAABJRU5ErkJggg=="
+                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAQAAQAAAAAIfQ6SAAAAF0lEQVR4nGNgGAWjYBSMglEwCkbBSAMACAAAAYEzfLYAAAAASUVORK5CYII="
+                 "iVBORw0KGgoAAAANSUhEUgAABAAAAAABAQAAAABodeGYAAAADElEQVR4nGNgGGAAAACBAAFuXGsbAAAAAElFTkSuQmCC"))
+        (let ((bytes (base64-decode-string encoded)))
+          (with-temp-file (expand-file-name "pic" dir)
+            (set-buffer-multibyte nil)
+            (insert bytes))
+          (setq results nil)
+          (alita-obsidian-service-image-fetch url callback t)
+          (alita-image-test-wait (lambda () results))
+          (should (equal results (list (list cached nil))))
+          (with-temp-buffer
+            (set-buffer-multibyte nil)
+            (insert-file-contents-literally cached)
+            (should (equal bytes (buffer-string))))))))
   (require 'alita-lang-md-obsidian-mode)
   (require 'alita-lang-md-obsidian-render)
   (alita-image-test-with
