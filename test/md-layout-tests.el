@@ -96,3 +96,83 @@
               (should (assoc 'layer (md-layout-errors root))))
             (delete-file file)))
       (delete-directory root t))))
+
+(ert-deftest md-layout-project-tree ()
+  (should-not (md-layout-project-errors default-directory)))
+
+(defun md-layout-test-write (root path body)
+  (let ((file (expand-file-name path root)))
+    (make-directory (file-name-directory file) t)
+    (with-temp-file file (insert body))))
+
+(ert-deftest md-layout-project-controls ()
+  (let ((root (make-temp-file "layout-project" t)))
+    (unwind-protect
+        (progn
+          (pcase-dolist (`(,path ,body)
+                         '(("init.el" "")
+                           ("early-init.el" "")
+                           ("ui/file-tree/file-tree.el" "(provide 'file-tree)")
+                           ("themes/matrix/matrix-theme.el" "(provide-theme 'matrix)")
+                           ("test/render-tests.el" "(provide 'render-tests)")
+                           ("test/obsidian-render-tests.el" "")
+                           ("tools/obsidian.el" "")
+                           ("user-lisp/local.el" "")
+                           ("eln-cache/local.el" "")
+                           ("package-sources.el" "")
+                           ("new/sub/alita-new-sub.el" "(provide 'alita-new-sub)")))
+            (md-layout-test-write root path body))
+          (should-not (md-layout-project-errors root))
+          (pcase-dolist (`(,path ,body)
+                         '(("core/alita-editor.el" "(provide 'alita-editor)")
+                           ("ui/font/alita-ui-fonts.el" "(provide 'alita-ui-fonts)")
+                           ("new/sub/alita-sub.el" "(provide 'alita-sub)")
+                           ("editor/alita-editor.el" "")
+                           ("keys/alita-keys.el" "(provide 'wrong)")
+                           ("ui/file-tree/file-tree.el" "(provide 'wrong)")
+                           ("themes/matrix/matrix-theme.el" "(provide-theme 'other)")
+                           ("test/render-tests.el" "(provide 'wrong)")
+                           ("tools/Bad_Name.el" "")
+                           ("tools/helper.el" "(provide 'wrong)")
+                           ("ui/other/file-tree.el" "(provide 'file-tree)")
+                           ("init.el" "(provide 'wrong)")
+                           ("extra.el" "(provide 'extra)")))
+            (md-layout-test-write root path body)
+            (should (assoc 'name (md-layout-project-errors root)))
+            (delete-file (expand-file-name path root))))
+      (delete-directory root t))))
+
+(ert-deftest md-layout-struct-owners ()
+  (let ((root (make-temp-file "layout-struct" t))
+        (doc "obsidian/document/alita-lang-md-obsidian-document.el")
+        (render "obsidian/render/alita-lang-md-obsidian-render.el"))
+    (unwind-protect
+        (progn
+          (md-layout-test-write
+           root doc
+           "(cl-defstruct alita-obsidian--item (value nil))
+(cl-defstruct (alita-obsidian-record (:constructor build--record)
+               (:predicate valid--record) (:copier clone--record)
+               (:conc-name record--)) value)
+(cl-defstruct alita-obsidian-public value)
+(provide 'alita-lang-md-obsidian-document)")
+          (dolist (sym '(make-alita-obsidian--item copy-alita-obsidian--item
+                         alita-obsidian--item-p alita-obsidian--item-value
+                         build--record valid--record clone--record record--value))
+            (md-layout-test-write root render
+                                  (format "(mapcar #'%s xs) (provide 'alita-lang-md-obsidian-render)" sym))
+            (should (member (list 'private 'alita-lang-md-obsidian-render sym)
+                            (md-layout-errors root))))
+          (md-layout-test-write root render
+                                "(make-alita-obsidian-public) (provide 'alita-lang-md-obsidian-render)")
+          (should-not (md-layout-errors root))
+          (md-layout-test-write root doc
+                                "(cl-defstruct alita-obsidian-public value)
+(make-alita-obsidian-box) (provide 'alita-lang-md-obsidian-document)")
+          (md-layout-test-write root render
+                                "(cl-defstruct alita-obsidian-box value)
+(alita-obsidian-public-value x) (provide 'alita-lang-md-obsidian-render)")
+          (let ((errors (md-layout-errors root)))
+            (should (assoc 'layer errors))
+            (should (assoc 'cycle errors))))
+      (delete-directory root t))))
