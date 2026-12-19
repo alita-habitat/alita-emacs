@@ -208,6 +208,16 @@
 
 (autoload 'alita-obsidian-service-image-fetch "alita-lang-md-obsidian-service-image")
 
+(defun alita-obsidian-image-refresh ()
+  "Download the remote image at point again, keeping it visible until success."
+  (interactive)
+  (let ((slot (cl-find-if (lambda (ov) (and (overlay-get ov 'remote)
+                                            (overlay-get ov 'image-file)))
+                          (overlays-at (point)))))
+    (unless slot (user-error "Place point on a displayed remote image"))
+    (unless (overlay-get slot 'request)
+      (alita-obsidian-embed--retry slot))))
+
 (defun alita-obsidian-image-retry (&optional event)
   "Retry a failed image at point or mouse EVENT, bypassing the cache."
   (interactive (list (when (mouse-event-p last-input-event) last-input-event)))
@@ -215,17 +225,20 @@
   (let ((slot (get-text-property (point) 'alita-image-retry)))
     (unless (and slot (overlay-buffer slot))
       (user-error "Place point on a failed image to retry"))
-    (unless (overlay-get slot 'remote)
-      (unless alita-obsidian-embed--pending
-        (setq alita-obsidian-embed--index nil))
-      (overlay-put slot 'stamp nil))
-    (if alita-obsidian-embed--paused
-        (progn
-          (overlay-put slot 'force t)
-          (overlay-put slot 'resume t))
-      (if (overlay-get slot 'remote)
-          (alita-obsidian-embed--fetch slot t)
-        (alita-obsidian-embed--update slot)))))
+    (alita-obsidian-embed--retry slot)))
+
+(defun alita-obsidian-embed--retry (slot)
+  (unless (overlay-get slot 'remote)
+    (unless alita-obsidian-embed--pending
+      (setq alita-obsidian-embed--index nil))
+    (overlay-put slot 'stamp nil))
+  (if alita-obsidian-embed--paused
+      (progn
+        (overlay-put slot 'force t)
+        (overlay-put slot 'resume t))
+    (if (overlay-get slot 'remote)
+        (alita-obsidian-embed--fetch slot t)
+      (alita-obsidian-embed--update slot))))
 
 (defconst alita-obsidian-embed--retry-map
   (let ((map (make-sparse-keymap)))
@@ -258,11 +271,17 @@
             (overlay-put slot 'image-width width))
         (error (alita-obsidian-embed--failure slot (error-message-string err)))))))
 
+(defun alita-obsidian-embed--fetch-error (slot reason)
+  (if (overlay-get slot 'image-file)
+      (message "Image refresh failed (%s). Retry with M-x alita-obsidian-image-refresh" reason)
+    (alita-obsidian-embed--failure slot reason)))
+
 (defun alita-obsidian-embed--fetch (slot &optional force)
   (let ((token (gensym)))
     (overlay-put slot 'request token)
     (overlay-put slot 'force force)
-    (alita-obsidian-render-embed-body slot "Loading image…")
+    (unless (overlay-get slot 'image-file)
+      (alita-obsidian-render-embed-body slot "Loading image…"))
     (condition-case err
         (overlay-put
          slot 'unsubscribe
@@ -274,15 +293,17 @@
                 (overlay-put slot 'request nil)
                 (overlay-put slot 'unsubscribe nil)
                 (if (not file)
-                    (alita-obsidian-embed--failure slot reason)
+                    (alita-obsidian-embed--fetch-error slot reason)
                   (when (and force (fboundp 'clear-image-cache))
                     (clear-image-cache file))
+                  ;; The cache path and layout can be unchanged for new bytes.
+                  (overlay-put slot 'image-width nil)
                   (overlay-put slot 'image-file file)
                   (alita-obsidian-embed--fit slot)))))
           force))
       (error
        (overlay-put slot 'request nil)
-       (alita-obsidian-embed--failure slot (error-message-string err))))))
+       (alita-obsidian-embed--fetch-error slot (error-message-string err))))))
 
 (defun alita-obsidian-embed--unsubscribe (slot)
   (when-let* ((cancel (overlay-get slot 'unsubscribe)))
