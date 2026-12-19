@@ -82,14 +82,21 @@
           (alita-obsidian-process--finish (alist-get 'id reply) reply nil))
       (error (alita-obsidian-process-stop (error-message-string err))))))
 
+(defun alita-obsidian-process--program ()
+  "Resolve the parser without changing the GUI session's search path."
+  (if-let* ((override (getenv "ALITA_OBSIDIAN_PARSER")))
+      (or (executable-find override)
+          (error "ALITA_OBSIDIAN_PARSER is not executable: %s" override))
+    (or (executable-find "obsidian-parser")
+        (executable-find (expand-file-name "~/.local/bin/obsidian-parser"))
+        (error "Cannot find obsidian-parser in exec-path or ~/.local/bin; set ALITA_OBSIDIAN_PARSER"))))
+
 (defun alita-obsidian-process-start ()
   "Return the shared parser, starting it on demand."
   (unless (process-live-p alita-obsidian-process--worker)
     (alita-obsidian-process-stop "Parser exited")
-    (let ((program (or (getenv "ALITA_OBSIDIAN_PARSER") "obsidian-parser"))
+    (let ((program (alita-obsidian-process--program))
           (default-directory temporary-file-directory))
-      (unless (executable-find program)
-        (error "Cannot find %s (ALITA_OBSIDIAN_PARSER)" program))
       (setq alita-obsidian-process--worker
             (make-process
              :name "obsidian-parser" :command (list program)

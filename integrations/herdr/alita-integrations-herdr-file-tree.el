@@ -332,11 +332,15 @@ tab width among the Emacs pane and its left neighbors."
     (let ((width (or (herdr-file-tree--resize nil t) alita-file-tree-width)))
       (run-at-time 0 nil #'herdr-file-tree--show-sidebar width (+ (float-time) 0.8)))))
 
+(defun herdr-file-tree--file-p (buffer)
+  "Count source buffers and native readers in the managed pane."
+  (or (buffer-local-value 'buffer-file-name buffer)
+      (and (fboundp 'alita-md-reader-file) (alita-md-reader-file buffer))))
+
 (defun herdr-file-tree--return-to-tree ()
   "Show only the tree when the last file buffer has been closed."
   (when (and herdr-file-tree--editing
-             (not (seq-some (lambda (buffer) (buffer-local-value 'buffer-file-name buffer))
-                            (buffer-list))))
+             (not (seq-some #'herdr-file-tree--file-p (buffer-list))))
     (setq herdr-file-tree--editing nil)
     (let* ((sidebar (seq-find (lambda (window)
                                (and (window-parameter window 'window-side)
@@ -359,7 +363,7 @@ tab width among the Emacs pane and its left neighbors."
 
 (defun herdr-file-tree--file-closed ()
   "Check the directory layout after killing a file buffer."
-  (when (and buffer-file-name herdr-file-tree--editing)
+  (when (and herdr-file-tree--editing (herdr-file-tree--file-p (current-buffer)))
     (run-at-time 0 nil #'herdr-file-tree--return-to-tree)))
 
 (defun herdr-file-tree-start ()

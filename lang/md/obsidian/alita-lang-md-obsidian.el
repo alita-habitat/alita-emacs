@@ -6,6 +6,10 @@
   (interactive)
   (alita-obsidian-mode-start))
 
+(defun alita-obsidian-current-file ()
+  "Return the current reader's path, or nil outside a reader."
+  (alita-obsidian-mode-current-file))
+
 (defun alita-obsidian-open (file &optional position)
   "Display FILE in a dedicated reader and return its buffer.
 POSITION is an optional pair of one-based source line and column."

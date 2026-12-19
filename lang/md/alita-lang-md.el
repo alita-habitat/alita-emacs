@@ -61,15 +61,53 @@
   (alita-md--start)
   (alita-obsidian-open file))
 
-(defun alita-md--route (display)
-  "Build advice for a user visit with optional alternate DISPLAY function."
+(defvar alita-md--visit-target nil
+  "File selected by a UI callback that calls find-file noninteractively.")
+
+(defun alita-md--tree-visit (open widget &rest args)
+  "Keep the tree's editor selection and sidebar behavior around OPEN."
+  (let ((alita-md--visit-target (widget-get widget :path)))
+    (apply open widget args)))
+
+(defun alita-md--herdr-visit (open app payload)
+  "Mark only a file selected by Herdr's open command."
+  (let ((alita-md--visit-target (and (eq (plist-get payload :kind) 'file)
+                                     (plist-get payload :path))))
+    (funcall open app payload)))
+
+(defun alita-md-reader-file (&optional buffer)
+  "Return the note displayed by a reader BUFFER without visiting its source."
+  (with-current-buffer (or buffer (current-buffer))
+    (and (fboundp 'alita-obsidian-current-file)
+         (alita-obsidian-current-file))))
+
+(defun alita-md--tree-editor-file (original frame)
+  "Let the tree follow a reader without setting its buffer-file-name."
+  (or (funcall original frame)
+      (let ((window (frame-selected-window frame)))
+        (unless (window-parameter window 'window-side)
+          (alita-md-reader-file (window-buffer window))))))
+
+(with-eval-after-load 'alita-file-tree
+  (advice-add 'alita-file-tree-open-file :around #'alita-md--tree-visit)
+  (advice-add 'alita-file-tree-editor-file :around #'alita-md--tree-editor-file))
+
+(with-eval-after-load 'herdr-app
+  (advice-add 'herdr-app--command-effect-open-file :around #'alita-md--herdr-visit))
+
+(defun alita-md--route (display &optional primary)
+  "Build advice for a user visit with optional alternate DISPLAY function.
+PRIMARY enables plugin callbacks for the plain find-file command."
   (lambda (visit file &optional wildcards)
-    (if-let* ((path (and (called-interactively-p 'any)
-                         (alita-md--reader-file file wildcards))))
-        (if display
-            (funcall display (save-window-excursion (alita-md--open-reader path)))
-          (alita-md--open-reader path))
-      (funcall visit file wildcards))))
+    (let* ((selected (and primary (equal file alita-md--visit-target)))
+           (alita-md--visit-target nil)
+           (path (and (or selected (called-interactively-p 'any))
+                      (alita-md--reader-file file wildcards))))
+      (if path
+          (if display
+              (funcall display (save-window-excursion (alita-md--open-reader path)))
+            (alita-md--open-reader path))
+        (funcall visit file wildcards)))))
 
 (defun alita-md--dired-visit (visit command file)
   "Keep Dired's bindings while making its file visit a user command."
@@ -124,7 +162,7 @@ Leave display, file history and consumption of line options to Emacs."
                  (find-file-read-only-other-frame . switch-to-buffer-other-frame)
                  (find-file-other-window . switch-to-buffer-other-window)
                  (find-file-other-frame . switch-to-buffer-other-frame)))
-  (advice-add (car entry) :around (alita-md--route (cdr entry))
+  (advice-add (car entry) :around (alita-md--route (cdr entry) (eq (car entry) 'find-file))
               '((name . alita-md--route))))
 
 (provide 'alita-lang-md)

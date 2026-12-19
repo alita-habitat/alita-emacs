@@ -155,7 +155,7 @@
         (when-let* ((file (nth i recent)))
           (ui-dashboard-link (ui-file-label (truncate-string-to-width (file-name-nondirectory file)
                                                                       (max 10 (/ w (* 2 (frame-char-width)))) nil nil "…"))
-                             (lambda () (find-file file))))
+                             (lambda () (funcall-interactively #'find-file file))))
         (when (and (zerop i) (null recent)) (insert "Opened files will appear here"))
         (when wide
           (pad (round (* w 0.57)))
