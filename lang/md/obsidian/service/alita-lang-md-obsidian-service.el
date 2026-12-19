@@ -50,10 +50,13 @@
         (catch 'found
           (while (string-match alita-obsidian-service--link-regexp line start)
             (setq start (match-end 0))
-            (let ((id (or (match-string 1 line) (match-string 2 line)
-                          (match-string 3 line))))
+            (let* ((id (or (match-string 1 line) (match-string 2 line)
+                           (match-string 3 line)))
+                   (name (file-name-nondirectory (car (alita-md-link-parts id)))))
               (when (and (equal (file-name-base target)
-                                (file-name-base (car (alita-md-link-parts id))))
+                                (if (string-suffix-p ".md" name t)
+                                    (file-name-base name)
+                                  name))
                          (equal target (alita-md-resolve-resource id source root '("md"))))
                 (throw 'found
                        (list

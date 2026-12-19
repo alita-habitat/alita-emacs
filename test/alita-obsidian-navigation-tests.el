@@ -119,7 +119,21 @@
    (let ((refs (xref-backend-references 'alita-obsidian "Other")))
      (should (= 2 (length refs)))
      (dolist (ref refs)
-       (should (equal source (xref-location-group (xref-item-location ref))))))))
+       (should (equal source (xref-location-group (xref-item-location ref))))))
+   (dolist (name '("Project.v2.md" "Project.md" "Project.v2.pdf"))
+     (with-temp-file (expand-file-name name (file-name-directory source))))
+   (with-temp-file source
+     (insert "[[Project.v2]]\n[[Project.v2.md|别名]]\n[[Project]]\n"
+             "[[Project.v2.pdf|Project.v2]]\n[[Other|Project.v2.md]]\n"
+             "[link](Project%2Ev2#section)\n"))
+   (dolist (case '(("Project.v2" 1 2 6) ("Project" 3)))
+     (let ((refs (xref-backend-references 'alita-obsidian (car case))))
+       (should (equal (cdr case)
+                      (mapcar (lambda (ref)
+                                (let ((loc (xref-item-location ref)))
+                                  (should (equal source (xref-location-group loc)))
+                                  (xref-location-line loc)))
+                              refs)))))))
 
 (ert-deftest alita-nav-local-anchor-and-encoded-title ()
   (alita-nav-test-with-vault
