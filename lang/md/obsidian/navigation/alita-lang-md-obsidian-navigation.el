@@ -54,9 +54,11 @@
 
 (defun alita-obsidian-navigation--anchor-line (file anchor)
   "Locate ANCHOR before switching, including hidden block IDs.
-Use the live source when available.  Skip fenced code examples."
+Match the reader's input: unsaved edits take precedence over disk.
+Skip fenced code examples."
   (with-temp-buffer
-    (if-let* ((live (find-buffer-visiting file)))
+    (if-let* ((live (find-buffer-visiting file))
+              ((buffer-modified-p live)))
         (insert (with-current-buffer live
                   (save-restriction
                     (widen)
