@@ -84,8 +84,38 @@
        (alita-obsidian-follow-link)
        (should (equal url "https://example.org/#a"))))))
 
-(ert-deftest alita-nav-backlinks ()
+(ert-deftest alita-nav-backlinks-missing-ripgrep ()
   (alita-nav-test-with-vault
+   (let ((exec-path (list root)))
+     (should (equal '(user-error "Backlinks require ripgrep")
+                    (should-error (call-interactively (key-binding (kbd "M-?")))
+                                  :type 'user-error))))))
+
+(defconst alita-nav-test-rg-fixture
+  (expand-file-name "fixtures/backlinks-rg.el" (file-name-directory load-file-name)))
+
+(defun alita-nav-test-install-rg (root)
+  "Run the fixture in a child Emacs as rg in ROOT."
+  (let ((program (expand-file-name "rg" root))
+        (emacs (expand-file-name invocation-name invocation-directory)))
+    (with-temp-file program
+      (insert "#!/bin/sh\nexec " (shell-quote-argument emacs)
+              " -Q --batch -l " (shell-quote-argument alita-nav-test-rg-fixture)
+              " -- \"$@\"\n"))
+    (set-file-modes program #o700)))
+
+(defmacro alita-nav-test-with-search (&rest body)
+  "Use real ripgrep when available, otherwise install a Vault-local matcher."
+  (declare (indent 0))
+  `(alita-nav-test-with-vault
+     (let ((exec-path exec-path))
+       (unless (executable-find "rg")
+         (alita-nav-test-install-rg root)
+         (push root exec-path))
+       ,@body)))
+
+(ert-deftest alita-nav-backlinks ()
+  (alita-nav-test-with-search
    (let ((refs (xref-backend-references 'alita-obsidian "Other")))
      (should (= 2 (length refs)))
      (dolist (ref refs)
@@ -117,13 +147,16 @@
        (should (equal opened pdf))))))
 
 (ert-deftest alita-nav-asynchronous-backlinks ()
-  (alita-nav-test-with-vault
+  (alita-nav-test-with-search
    (let* (items
           (xref-show-xrefs-function
            (lambda (fetch _options) (setq items (funcall fetch)))))
      (call-interactively (key-binding (kbd "M-?")))
+     (should-not items)
      (with-timeout (3 (ert-fail "No backlinks returned"))
        (while (not items) (accept-process-output nil 0.05)))
+     (dolist (item items)
+       (should (equal source (xref-location-group (xref-item-location item)))))
      (should (equal '(1 2) (mapcar (lambda (item)
                                      (xref-location-line (xref-item-location item)))
                                    items))))))
