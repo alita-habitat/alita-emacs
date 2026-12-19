@@ -93,18 +93,85 @@
 (defconst alita-obsidian-embed--images
   '("png" "jpg" "jpeg" "gif" "svg" "webp" "bmp" "avif" "tiff"))
 
+(defvar-local alita-obsidian-embed--index nil)
+(defvar-local alita-obsidian-embed--indexed-at nil)
+(defvar-local alita-obsidian-embed--pending nil)
+(defvar-local alita-obsidian-embed--worker nil)
+
+(defun alita-obsidian-embed--schedule (iterator index)
+  (let ((buffer (current-buffer)))
+    (setq alita-obsidian-embed--worker
+          (run-at-time
+           0.01 nil
+           (lambda ()
+             (when (buffer-live-p buffer)
+               (with-current-buffer buffer
+                 (alita-obsidian-embed--step iterator index))))))))
+
+(defun alita-obsidian-embed--step (iterator index)
+  "Limit both directory traversal and delivery to short timer slices."
+  (setq alita-obsidian-embed--worker nil)
+  (let ((deadline (+ (float-time) 0.006)))
+    (while (and alita-obsidian-embed--pending (< (float-time) deadline))
+      (if alita-obsidian-embed--index
+          (let ((slot (pop alita-obsidian-embed--pending)))
+            (overlay-put slot 'searching nil)
+            (alita-obsidian-embed--update slot))
+        (condition-case nil
+            (iter-next iterator)
+          (iter-end-of-sequence
+           (setq alita-obsidian-embed--index index
+                 alita-obsidian-embed--indexed-at (float-time))))))
+    (when alita-obsidian-embed--pending
+      (alita-obsidian-embed--schedule iterator index))))
+
+(defun alita-obsidian-embed--cancel-search ()
+  (when alita-obsidian-embed--worker
+    (cancel-timer alita-obsidian-embed--worker))
+  (setq alita-obsidian-embed--worker nil
+        alita-obsidian-embed--pending nil
+        alita-obsidian-embed--index nil))
+
+(defun alita-obsidian-embed--index-for (slot root)
+  (or alita-obsidian-embed--index
+      (progn
+        (unless alita-obsidian-embed--pending
+          (let ((index (make-hash-table :test 'equal)))
+            (alita-obsidian-embed--schedule (alita-md-link-build-index root index) index)))
+        ;; A moved target may still have a parse callback in flight.
+        (when (overlay-get slot 'request)
+          (overlay-put slot 'request nil)
+          (overlay-put slot 'stamp nil))
+        (unless (overlay-get slot 'searching)
+          (overlay-put slot 'searching t)
+          (push slot alita-obsidian-embed--pending))
+        (throw 'alita-embed-pending nil))))
+
 (defun alita-obsidian-embed--resolve (slot path source imagep polling)
   (let ((root (alita-md-vault-root alita-obsidian-file))
         (types (if imagep alita-obsidian-embed--images '("md")))
-        (known (car (overlay-get slot 'stamp))))
+        (known (car (overlay-get slot 'stamp)))
+        (alita-md-link-index-function
+         (lambda (dir) (alita-obsidian-embed--index-for slot dir))))
     (cond ((string-empty-p path) (alita-md-resource-file source root types))
           ((alita-md-resource-file known root types))
-          (t (alita-md-resolve-resource
-              path source root types
-              (and polling (overlay-get slot 'stamp) (not known)))))))
+          (t
+           ;; Recheck missing short names periodically, and moved files immediately.
+           (when (and polling alita-obsidian-embed--index
+                      (not alita-obsidian-embed--pending)
+                      (or known (> (- (float-time) alita-obsidian-embed--indexed-at) 30)))
+             (setq alita-obsidian-embed--index nil))
+           (alita-md-resolve-resource
+            path source root types
+            (and polling alita-obsidian-embed--index
+                 (overlay-get slot 'stamp) (not known)))))))
 
 (defun alita-obsidian-embed--update (slot &optional polling)
   (when (overlay-buffer slot)
+    (alita-obsidian-embed--update-local slot polling)))
+
+(defun alita-obsidian-embed--update-local (slot polling)
+  (catch 'alita-embed-pending
     (condition-case err
         (let* ((target (overlay-get slot 'target))
                (source (overlay-get slot 'source))
@@ -271,6 +338,9 @@ With IMAGES-ONLY, limit layout updates to previously displayed images."
       (save-restriction
         (widen)
         (alita-obsidian-embed--prune)
+        (when (and (called-interactively-p 'interactive)
+                   (not alita-obsidian-embed--pending))
+          (setq alita-obsidian-embed--index nil))
         (dolist (slot alita-obsidian-embed--slots)
           (when (or (not images-only) (overlay-get slot 'image-width))
             (if (overlay-get slot 'remote)
@@ -278,6 +348,7 @@ With IMAGES-ONLY, limit layout updates to previously displayed images."
               (alita-obsidian-embed--update slot (not (called-interactively-p 'interactive))))))))))
 
 (defun alita-obsidian-embed--stop ()
+  (alita-obsidian-embed--cancel-search)
   (when alita-obsidian-embed--timer
     (cancel-timer alita-obsidian-embed--timer)
     (setq alita-obsidian-embed--timer nil))
@@ -289,6 +360,10 @@ With IMAGES-ONLY, limit layout updates to previously displayed images."
   ;; Incremental patches snapshot the old region length across timer slices.
   ;; Freeze embed edits until surviving slots are known.
   (setq alita-obsidian-embed--paused t)
+  (dolist (slot alita-obsidian-embed--pending)
+    (overlay-put slot 'searching nil)
+    (overlay-put slot 'resume t))
+  (alita-obsidian-embed--cancel-search)
   (dolist (slot alita-obsidian-embed--slots)
     (cond
      ((overlay-get slot 'unsubscribe)
