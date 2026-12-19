@@ -38,7 +38,7 @@
           (mapconcat
            (lambda (i)
              (format "> > > [!wave] %02d\n> > > *T%02d　Demo* [[card-%d|%s]]\n"
-                     i i i (if (= i 3) "测试长标题在窄窗口的换行和缩进效果" "Example")))
+                     i i i (if (= i 3) "\u6d4b\u8bd5\u957f\u6807\u9898\u5728\u7a84\u7a97\u53e3\u7684\u6362\u884c\u548c\u7f29\u8fdb\u6548\u679c" "Example")))
            (number-sequence 1 7) "> >\n")
           ">\n> > [!queue]- All Tasks\n> > Summary\n"))
 
@@ -78,12 +78,12 @@
       (should (equal (get-text-property (point) 'alita-callout)
                      '("wave" "voyage" "studio")))
       (when (= i 2)
-        (obs-callout-find "测试长标题")
+        (obs-callout-find "\u6d4b\u8bd5\u957f\u6807\u9898")
         (should (equal (get-text-property (point) 'alita-target) "card-3"))
         (should (= (get-text-property (point) 'alita-line)
                    (with-temp-buffer
                      (insert-file-contents file)
-                     (search-forward "[[card-3|测试长标题")
+                     (search-forward "[[card-3|\u6d4b\u8bd5\u957f\u6807\u9898")
                      (line-number-at-pos))))
         (should (> (string-width (buffer-substring (line-beginning-position)
                                                    (line-end-position)))

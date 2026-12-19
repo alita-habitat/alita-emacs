@@ -71,27 +71,50 @@
           (alita-md--open-reader path))
       (funcall visit file wildcards))))
 
+(defun alita-md--dired-visit (visit command file)
+  "Keep Dired's bindings while making its file visit a user command."
+  (funcall visit (if (memq command '(find-file find-file-other-window))
+                     (lambda (name) (funcall-interactively command name))
+                   command)
+           file))
+
+(with-eval-after-load 'dired
+  (advice-add 'dired--find-file :around #'alita-md--dired-visit))
+
 (defvar argi)
-(defun alita-md--command-line (&optional switch)
-  "Handle a positional Vault note or an explicit file SWITCH."
-  (let ((name (if switch (or (pop command-line-args-left)
-                             (error "Missing file for %s" switch))
-                argi)))
-    (when (and (stringp name) (or switch (not (string-prefix-p "-" name))))
-      (let* ((file (expand-file-name (command-line-normalize-file-name name)
-                                     command-line-default-directory))
-             (path (alita-md--reader-file file)))
-        (when (or switch path)
-          (setq inhibit-startup-screen t)
-          (if path (alita-md--open-reader path) (find-file file)))))))
+
+(defun alita-md--command-position ()
+  "Recover the +LINE[:COLUMN] preceding this file for asynchronous rendering."
+  (let* ((tail (last command-line-args (+ 3 (length command-line-args-left))))
+         (prefix (if (member (cadr tail) '("--visit" "--file" "--find-file"
+                                          "-visit" "-file" "-find-file"))
+                     (car tail) (cadr tail))))
+    (when (and prefix (string-match "\\`[+]\\([0-9]+\\)\\(?::\\([0-9]+\\)\\)?\\'" prefix))
+      (cons (string-to-number (match-string 1 prefix))
+            (string-to-number (or (match-string 2 prefix) "0"))))))
+
+(defun alita-md--command-visit (visit file &rest args)
+  "Return a reader only for command-line-1's own file argument.
+Leave display, file history and consumption of line options to Emacs."
+  (if (and (bound-and-true-p argi)
+           (eq (cadr (backtrace-frame 1 'find-file-noselect)) 'command-line-1)
+           (alita-md--reader-file file))
+      (save-window-excursion
+        (alita-md--start)
+        (alita-obsidian-open file (alita-md--command-position)))
+    (apply visit file args)))
+
+(advice-add 'find-file-noselect :around #'alita-md--command-visit)
+(add-hook 'emacs-startup-hook
+          (lambda () (advice-remove 'find-file-noselect #'alita-md--command-visit)))
 
 (dolist (entry '((find-file)
+                 (find-file-read-only)
+                 (find-file-read-only-other-window . switch-to-buffer-other-window)
+                 (find-file-read-only-other-frame . switch-to-buffer-other-frame)
                  (find-file-other-window . switch-to-buffer-other-window)
                  (find-file-other-frame . switch-to-buffer-other-frame)))
   (advice-add (car entry) :around (alita-md--route (cdr entry))
               '((name . alita-md--route))))
 
-(add-hook 'command-line-functions #'alita-md--command-line)
-(dolist (switch '("-visit" "-file" "-find-file"))
-  (add-to-list 'command-switch-alist (cons switch #'alita-md--command-line) t))
 (provide 'alita-lang-md)
