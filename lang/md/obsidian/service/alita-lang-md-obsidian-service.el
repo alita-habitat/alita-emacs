@@ -8,6 +8,10 @@
   (condition-case err (alita-obsidian-process-start)
     (error (message "Obsidian: %s" (error-message-string err)) nil)))
 
+(defun alita-obsidian-service-cancel-parses ()
+  "Release outstanding parser callbacks and timers for this reader."
+  (alita-obsidian-process-cancel-buffer))
+
 (defvar alita-obsidian-parse-revisions nil
   "Reader-only (REVISION . PREVIOUS) for a single streaming request.")
 

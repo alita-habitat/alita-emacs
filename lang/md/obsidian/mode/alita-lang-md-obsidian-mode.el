@@ -20,6 +20,8 @@
 (defvar-local alita-obsidian--job nil)
 (defvar-local alita-obsidian--poll nil)
 (defvar-local alita-obsidian--stamp nil)
+(defvar-local alita-obsidian--await-clean-source nil
+  "Refresh from disk when a previewed draft or protected conflict clears.")
 (defvar-local alita-obsidian--seek nil)
 (defvar alita-obsidian--readers (make-hash-table :test #'equal :weakness 'value))
 
@@ -53,15 +55,21 @@
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
       (let ((stamp (alita-obsidian--stamp)))
-        (unless (equal alita-obsidian--stamp stamp)
+        (cond
+         ((not (equal alita-obsidian--stamp stamp))
           (if (alita-obsidian--dirty-source)
               (progn
                 (setq alita-obsidian--stamp stamp
+                      alita-obsidian--await-clean-source t
                       header-line-format "File changed on disk. Unsaved edits preserved.")
                 (message "%s" header-line-format))
-            (alita-obsidian-refresh)))))))
+            (alita-obsidian-refresh)))
+         ((and alita-obsidian--await-clean-source
+               (not (alita-obsidian--dirty-source)))
+          (alita-obsidian-refresh)))))))
 
 (defun alita-obsidian--cancel ()
+  (alita-obsidian-service-cancel-parses)
   (when-let* ((job alita-obsidian--job)
               (timer (alita-obsidian--job-timer job)))
     (cancel-timer timer))
@@ -249,17 +257,20 @@ middle until the last insertion so markers in the tail follow the edit."
   (run-hooks 'alita-obsidian-before-refresh-hook)
   (alita-obsidian--cancel)
   (let* ((buffer (current-buffer))
+         (draft (alita-obsidian--draft))
          (revision (number-to-string (cl-incf alita-obsidian--revision-serial)))
          (job (make-alita-obsidian--job :old alita-obsidian--blocks :revision revision))
          (inhibit-read-only t)
          (alita-obsidian-parse-revisions
           (cons revision (and alita-obsidian--blocks alita-obsidian--revision))))
-    (setq alita-obsidian--job job alita-obsidian--stamp (alita-obsidian--stamp))
+    (setq alita-obsidian--job job
+          alita-obsidian--stamp (alita-obsidian--stamp)
+          alita-obsidian--await-clean-source (and draft t))
     (unless alita-obsidian--blocks (erase-buffer))
-    (unless (alita-obsidian--dirty-source)
+    (unless draft
       (setq header-line-format alita-obsidian-render-header))
     (alita-obsidian-parse
-     alita-obsidian-file (alita-obsidian--draft)
+     alita-obsidian-file draft
      (lambda (nodes done reason)
        (when (buffer-live-p buffer)
          (with-current-buffer buffer
