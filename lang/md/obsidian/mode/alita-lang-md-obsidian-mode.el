@@ -172,10 +172,17 @@ middle until the last insertion so markers in the tail follow the edit."
         nil)))))
 
 (defun alita-obsidian--locate (line)
+  "Seek the first host position at or after source LINE."
   (goto-char (point-min))
-  (while (and (< (point) (point-max))
-              (< (or (get-text-property (point) 'alita-line) 0) line))
-    (goto-char (next-single-property-change (point) 'alita-line nil (point-max)))))
+  (catch 'located
+    (while (< (point) (point-max))
+      (let ((end (next-single-property-change (point) 'alita-source nil (point-max))))
+        (when (equal (get-text-property (point) 'alita-source) alita-obsidian-file)
+          (while (< (point) end)
+            (when (>= (or (get-text-property (point) 'alita-line) 0) line)
+              (throw 'located nil))
+            (goto-char (next-single-property-change (point) 'alita-line nil end))))
+        (goto-char end)))))
 
 (defun alita-obsidian--complete (new)
   (setq alita-obsidian--revision (alita-obsidian--job-revision alita-obsidian--job)
