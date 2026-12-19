@@ -181,7 +181,9 @@ middle until the last insertion so markers in the tail follow the edit."
   (setq alita-obsidian--revision (alita-obsidian--job-revision alita-obsidian--job)
         alita-obsidian--blocks new alita-obsidian--job nil)
   (when alita-obsidian--seek
-    (alita-obsidian--locate alita-obsidian--seek)
+    (alita-obsidian--locate (car alita-obsidian--seek))
+    (when (> (cdr alita-obsidian--seek) 0)
+      (move-to-column (1- (cdr alita-obsidian--seek))))
     (setq alita-obsidian--seek nil))
   (set-buffer-modified-p nil)
   (condition-case err
@@ -316,8 +318,9 @@ middle until the last insertion so markers in the tail follow the edit."
 (define-key alita-obsidian-mode-map (kbd "g") #'alita-obsidian-refresh)
 (define-key alita-obsidian-mode-map (kbd "C-c C-r") #'alita-obsidian-edit)
 
-(defun alita-obsidian-mode-open (file)
-  "Display a reader for absolute FILE, without visiting its source."
+(defun alita-obsidian-mode-open (file &optional position)
+  "Display a reader for absolute FILE, without visiting its source.
+Seek to source POSITION (line . column) after rendering."
   (let ((line (when (equal file buffer-file-name) (line-number-at-pos nil t)))
         (buffer (or (gethash file alita-obsidian--readers)
                     (generate-new-buffer (format "*Obsidian: %s*" (file-name-nondirectory file))))))
@@ -329,7 +332,7 @@ middle until the last insertion so markers in the tail follow the edit."
             alita-obsidian--poll (run-at-time .5 .5 #'alita-obsidian--check buffer))
       (puthash file buffer alita-obsidian--readers)
       (run-mode-hooks))
-    (setq alita-obsidian--seek line)
+    (setq alita-obsidian--seek (or position (and line (cons line 0))))
     (alita-obsidian-refresh)
     buffer))
 

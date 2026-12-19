@@ -94,7 +94,6 @@
   '("png" "jpg" "jpeg" "gif" "svg" "webp" "bmp" "avif" "tiff"))
 
 (defvar-local alita-obsidian-embed--index nil)
-(defvar-local alita-obsidian-embed--indexed-at nil)
 (defvar-local alita-obsidian-embed--pending nil)
 (defvar-local alita-obsidian-embed--worker nil)
 
@@ -120,8 +119,7 @@
         (condition-case nil
             (iter-next iterator)
           (iter-end-of-sequence
-           (setq alita-obsidian-embed--index index
-                 alita-obsidian-embed--indexed-at (float-time))))))
+           (setq alita-obsidian-embed--index index)))))
     (when alita-obsidian-embed--pending
       (alita-obsidian-embed--schedule iterator index))))
 
@@ -156,15 +154,13 @@
     (cond ((string-empty-p path) (alita-md-resource-file source root types))
           ((alita-md-resource-file known root types))
           (t
-           ;; Recheck missing short names periodically, and moved files immediately.
-           (when (and polling alita-obsidian-embed--index
-                      (not alita-obsidian-embed--pending)
-                      (or known (> (- (float-time) alita-obsidian-embed--indexed-at) 30)))
+           ;; A disappeared target warrants a new search.  A known miss
+           ;; only needs direct probes, even after the host drops its index.
+           (when (and polling known (not alita-obsidian-embed--pending))
              (setq alita-obsidian-embed--index nil))
            (alita-md-resolve-resource
             path source root types
-            (and polling alita-obsidian-embed--index
-                 (overlay-get slot 'stamp) (not known)))))))
+            (and polling (overlay-get slot 'stamp) (not known)))))))
 
 (defun alita-obsidian-embed--update (slot &optional polling)
   (when (overlay-buffer slot)
@@ -220,6 +216,8 @@
     (unless (and slot (overlay-buffer slot))
       (user-error "Place point on a failed image to retry"))
     (unless (overlay-get slot 'remote)
+      (unless alita-obsidian-embed--pending
+        (setq alita-obsidian-embed--index nil))
       (overlay-put slot 'stamp nil))
     (if alita-obsidian-embed--paused
         (progn
@@ -338,14 +336,14 @@ With IMAGES-ONLY, limit layout updates to previously displayed images."
       (save-restriction
         (widen)
         (alita-obsidian-embed--prune)
-        (when (and (called-interactively-p 'interactive)
+        (when (and (called-interactively-p 'any)
                    (not alita-obsidian-embed--pending))
           (setq alita-obsidian-embed--index nil))
         (dolist (slot alita-obsidian-embed--slots)
           (when (or (not images-only) (overlay-get slot 'image-width))
             (if (overlay-get slot 'remote)
                 (alita-obsidian-embed--fit slot)
-              (alita-obsidian-embed--update slot (not (called-interactively-p 'interactive))))))))))
+              (alita-obsidian-embed--update slot (not (called-interactively-p 'any))))))))))
 
 (defun alita-obsidian-embed--stop ()
   (alita-obsidian-embed--cancel-search)

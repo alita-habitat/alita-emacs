@@ -385,6 +385,55 @@
       (should (memq 'bold (ensure-list (get-text-property space 'face))))
       (should (equal (get-text-property space 'alita-target) "note.md")))))
 
+(ert-deftest obs-integration-user-visits ()
+  (require 'dired)
+  (obs-review-vault "Note"
+    (let ((listing (dired-noselect root)))
+      (unwind-protect
+          (dolist (command '(dired-find-file dired-find-file-other-window
+                             find-file-read-only find-file-read-only-other-window))
+            (delete-other-windows)
+            (switch-to-buffer listing)
+            (should (dired-goto-file file))
+            (if (memq command '(dired-find-file dired-find-file-other-window))
+                (call-interactively command)
+              (funcall-interactively command file))
+            (should (eq reader (current-buffer)))
+            (should-not (find-buffer-visiting file))
+            (should (eq (one-window-p)
+                        (not (memq command '(dired-find-file-other-window
+                                             find-file-read-only-other-window))))))
+        (kill-buffer listing)))))
+
+(ert-deftest obs-integration-command-line-windows ()
+  (obs-review-vault (concat "first" (make-string 19 ?\n) "target\n")
+    (let ((plain (expand-file-name "plain.txt" parent))
+          (lib (file-name-directory (locate-library "alita-lang-md"))))
+      (write-region "first\nsecond\n" nil plain)
+      (with-temp-buffer
+        (call-process
+         (expand-file-name invocation-name invocation-directory)
+         nil t nil "-Q" "--batch" "-L" lib "-l" "alita-lang-md"
+         "+20:3" file "--visit" plain "--eval"
+         (prin1-to-string
+          `(progn
+             (unless (and (equal buffer-file-name ,plain) (= (point) 1))
+               (error "Wrong plain file position"))
+             (add-hook
+              'kill-emacs-hook
+              (lambda ()
+                (when (and (= 2 (length (window-list)))
+                           (equal buffer-file-name ,plain)
+                           (not (find-buffer-visiting ,file)))
+                  (with-current-buffer (window-buffer (next-window))
+                    (let ((end (+ 5 (float-time))))
+                      (while (and alita-obsidian--job (< (float-time) end))
+                        (accept-process-output nil .02)))
+                    (when (and (derived-mode-p 'alita-obsidian-mode)
+                               (looking-at "rget"))
+                      (princ "windows-ok")))))))))
+        (should (string-match-p "^windows-ok$" (buffer-string)))))))
+
 (ert-deftest obs-integration-command-line-reader ()
   (let* ((root (make-temp-file "md-cli" t))
          (file (expand-file-name "note.md" root))
