@@ -3,6 +3,7 @@
 (require 'ert)
 (require 'xref)
 (defvar alita-obsidian-bases-program)
+(add-to-list 'load-path (expand-file-name "../lang/md" (file-name-directory load-file-name)))
 (require 'alita-lang-md)
 
 (defun obs-integration-wait (reader)
@@ -25,8 +26,11 @@
           (setq reader (funcall-interactively #'find-file file))
           (obs-integration-wait reader)
           (should-not (find-buffer-visiting file))
-          (should-not (featurep 'markdown-mode))
+          (dolist (feature '(markdown-mode eglot flymake alita-lang-md-edit))
+            (should-not (featurep feature)))
           (with-current-buffer reader
+            (should (derived-mode-p 'alita-obsidian-mode))
+            (should (equal alita-obsidian-file file))
             (should buffer-read-only)
             (goto-char (point-min))
             (should (looking-at "Title"))

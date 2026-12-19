@@ -1,5 +1,5 @@
 ;;; obsidian-callout-tests.el --- Real parser reader checks -*- lexical-binding: t; -*-
-;; Set ALITA_OBSIDIAN_PARSER to the CLI and ALITA_HABITAT to Gemini/Habitat.
+;; Set ALITA_OBSIDIAN_PARSER to the CLI.
 (require 'ert)
 (add-to-list 'load-path (expand-file-name "../lang/md" (file-name-directory load-file-name)))
 (require 'alita-lang-md)
@@ -29,11 +29,25 @@
          (alita-obsidian-process-stop)
          (delete-file file)))))
 
-(defun obs-callout-sample (name)
-  (unless (getenv "ALITA_HABITAT") (ert-skip "Set ALITA_HABITAT"))
-  (with-temp-buffer
-    (insert-file-contents (expand-file-name name (getenv "ALITA_HABITAT")))
-    (buffer-string)))
+(defconst obs-callout-emacs-sample
+  (concat "> [!studio] [[Gemini/Habitat/Habitat|HABITAT]]\n"
+          "> > [!desk] Projects\n"
+          "> > ![[Gemini/Habitat/Emacs/Bases/Projects.base#Projects]]\n> >\n"
+          "> > ```base\n> > filters: []\n> > ```\n>\n"
+          "> > [!voyage] Tasks\n"
+          (mapconcat
+           (lambda (i)
+             (format "> > > [!wave] %02d\n> > > *T%02d　Demo* [[card-%d|%s]]\n"
+                     i i i (if (= i 3) "测试长标题在窄窗口的换行和缩进效果" "Example")))
+           (number-sequence 1 7) "> >\n")
+          ">\n> > [!queue]- All Tasks\n> > Summary\n"))
+
+(defconst obs-callout-habitat-sample
+  (concat "> [!habitat] HABITAT\n"
+          "> > [!fleet] Ecosystem\n> > Alpha\n>\n"
+          "> > [!queue]- All Tasks\n> > Beta\n>\n"
+          "> > [!routes] Workflows\n> > Gamma\n>\n"
+          "> > [!horizon] Ideas\n> > Delta\n"))
 
 (defun obs-callout-find (label)
   (goto-char (1- (search-forward label)))
@@ -44,7 +58,7 @@
   (call-interactively (key-binding (kbd key))))
 
 (ert-deftest obs-callout-emacs-dashboard ()
-  (obs-callout-reader (obs-callout-sample "Emacs/Emacs.md")
+  (obs-callout-reader obs-callout-emacs-sample
     (split-window-right 36)
     (should (<= (window-body-width) 36))
     (should-not truncate-lines)
@@ -52,25 +66,24 @@
     (should (equal (get-text-property (obs-callout-find "HABITAT") 'alita-target)
                    "Gemini/Habitat/Habitat"))
     (search-forward "Projects")
-    (if (string-match-p "Projects.base" (buffer-string))
-        (should (equal (get-text-property (obs-callout-find "Projects.base") 'alita-embed)
-                       "Gemini/Habitat/Emacs/Bases/Projects.base#Projects"))
-      (obs-callout-find "Bases")
-      (should (invisible-p (1+ (line-end-position))))
-      (obs-callout-key "<return>")
-      (should-not (invisible-p (1+ (line-end-position)))))
+    (should (equal (get-text-property (obs-callout-find "Projects.base") 'alita-embed)
+                   "Gemini/Habitat/Emacs/Bases/Projects.base#Projects"))
+    (obs-callout-find "Bases")
+    (should (invisible-p (1+ (line-end-position))))
+    (obs-callout-key "<return>")
+    (should-not (invisible-p (1+ (line-end-position))))
     (search-forward "Tasks")
     (dotimes (i 7)
       (obs-callout-find (format "WAVE %02d" (1+ i)))
       (should (equal (get-text-property (point) 'alita-callout)
                      '("wave" "voyage" "studio")))
       (when (= i 2)
-        (obs-callout-find "\u9a8c\u8bc1\u5b98\u65b9")
-        (should (equal (get-text-property (point) 'alita-target) "2026121811121000001"))
+        (obs-callout-find "测试长标题")
+        (should (equal (get-text-property (point) 'alita-target) "card-3"))
         (should (= (get-text-property (point) 'alita-line)
                    (with-temp-buffer
                      (insert-file-contents file)
-                     (search-forward "[[2026121811121000001|\u9a8c\u8bc1\u5b98\u65b9")
+                     (search-forward "[[card-3|测试长标题")
                      (line-number-at-pos))))
         (should (> (string-width (buffer-substring (line-beginning-position)
                                                    (line-end-position)))
@@ -86,7 +99,7 @@
       (should-not (invisible-p (1+ (line-end-position)))))))
 
 (ert-deftest obs-callout-habitat-dashboard ()
-  (obs-callout-reader (obs-callout-sample "Habitat.md")
+  (obs-callout-reader obs-callout-habitat-sample
     (search-forward "HABITAT")
     (cl-mapc (lambda (label line kind)
                (obs-callout-find label)
@@ -95,7 +108,7 @@
                (should (= line (get-text-property (point) 'alita-line)))
                (should-not (invisible-p (point))))
              '("Ecosystem" "All Tasks" "Workflows" "Ideas")
-             (if (string-match-p "Ecosystem.base" (buffer-string)) '(10 13 16 19) '(10 33 72 94))
+             '(2 5 8 11)
              '("fleet" "queue" "routes" "horizon"))
     (should-not (string-match-p "\\[!" (buffer-string)))))
 

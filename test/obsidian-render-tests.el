@@ -1,6 +1,8 @@
-;;; alita-lang-md-obsidian-render-test.el --- Reader blocks -*- lexical-binding: t; -*-
+;;; obsidian-render-tests.el --- Reader blocks -*- lexical-binding: t; -*-
 
 (require 'ert)
+(add-to-list 'load-path (expand-file-name "../lang/md" (file-name-directory load-file-name)))
+(require 'alita-lang-md)
 (require 'alita-lang-md-obsidian-render)
 
 (defun alita-obsidian-render-test--insert (json)
@@ -108,5 +110,5 @@
      "/tmp/note.md")
     (should (search-backward "[/] doing" nil t))))
 
-(provide 'alita-lang-md-obsidian-render-test)
-;;; alita-lang-md-obsidian-render-test.el ends here
+(provide 'obsidian-render-tests)
+;;; obsidian-render-tests.el ends here
