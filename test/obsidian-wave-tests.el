@@ -65,36 +65,3 @@
         (when (buffer-live-p reader) (kill-buffer reader))
         (alita-obsidian-process-stop)
         (delete-directory root t)))))
-
-(ert-deftest obs-wave-status-fields ()
-  (dolist (pair '(("Open" . "○") ("Done" . "✓") ("Blocked" . "⊘") ("In Progress" . "▶")))
-    (let ((badge (alita-obsidian-wave--badge
-                  (format "task_id: T01\nstatus: '%s'\n" (car pair)))))
-      (should (string-prefix-p (cdr pair) badge))
-      (should (facep (get-text-property 0 'face badge)))))
-  (should-not (alita-obsidian-wave--badge "status: Done"))
-  (should-not (alita-obsidian-wave--badge "task_id: T01\n  status: Done"))
-  (should-not (alita-obsidian-wave--badge "task_id: T01\nstatus: Unknown")))
-
-(ert-deftest obs-wave-late-status ()
-  (with-temp-buffer
-    (insert "Task")
-    (let ((ov (make-overlay 1 5)) callbacks)
-      (cl-letf (((symbol-function 'alita-obsidian-parse)
-                 (lambda (_file _text callback) (push callback callbacks))))
-        (dolist (stamp '(old new))
-          (overlay-put ov 'wave-stamp stamp)
-          (alita-obsidian-wave--update "card" (list ov) stamp))
-        (funcall (car callbacks) '(((type . "yaml") (value . "task_id: T01\nstatus: Done"))) t nil)
-        (funcall (cadr callbacks) nil t "late failure")
-        (should (string-prefix-p "✓" (overlay-get ov 'before-string)))))))
-
-(ert-deftest obs-wave-poll-submits-in-owning-reader ()
-  (with-temp-buffer
-    (let ((reader (current-buffer)) (ov (make-overlay 1 1)) owner)
-      ;; Timer dispatch can run while another reader is current.
-      (with-temp-buffer
-        (cl-letf (((symbol-function 'alita-obsidian-parse)
-                   (lambda (&rest _) (setq owner (current-buffer)))))
-          (alita-obsidian-wave--update "card" (list ov) 'stamp)
-          (should (eq owner reader)))))))

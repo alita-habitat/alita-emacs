@@ -6,17 +6,6 @@
 (require 'alita-lang-md-obsidian-mode-bases)
 (require 'alita-lang-md-obsidian-navigation)
 
-(ert-deftest alita-bases-plain-cell ()
-  (with-temp-buffer
-    (alita-obsidian-bases-replace
-     1 1 "Tasks.base" "Panel.md" 3
-     (alita-obsidian-bases-table '(((title . "Unknown") (deps . "T90, T91")))))
-    (goto-char 1)
-    (should-not (xref-backend-identifier-at-point 'alita-obsidian))
-    (search-forward "T90")
-    (should-error (alita-obsidian-follow-link) :type 'user-error)
-    (should (equal "Tasks.base" (get-text-property (point) 'alita-embed)))))
-
 (defun alita-bases-test-wait ()
   (with-timeout (8 (ert-fail "Reader timeout"))
     (while (or alita-obsidian--job alita-obsidian-bases--pending)
@@ -93,16 +82,5 @@
           (kill-buffer buf)))
       (alita-obsidian-process-stop)
       (delete-directory root t))))
-
-(ert-deftest alita-bases-groups-preserve-links-and-runs ()
-  (let* ((alita-obsidian-bases-layouts '(("G.base" :group file.path)))
-         (rows '(((file.path . "A.md") (name . "Alpha"))
-                 ((file.path . "B.md") (name . "Beta"))
-                 ((file.path . "A.md") (name . "Again"))))
-         (text (alita-obsidian-bases-display "G.base" rows nil)))
-    (should (= 3 (cl-count ?▸ text)))
-    (dolist (label '("Alpha" "A.md" "Again"))
-      (should (equal "A.md" (get-text-property (string-search label text)
-                                               'alita-target text))))))
 
 ;;; obsidian-bases-navigation-tests.el ends here

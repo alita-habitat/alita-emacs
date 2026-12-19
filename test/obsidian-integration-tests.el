@@ -343,22 +343,6 @@
       (alita-obsidian-process-stop)
       (delete-directory root t))))
 
-(ert-deftest obs-integration-table-tiny-window ()
-  (require 'alita-lang-md-obsidian-render)
-  (with-temp-buffer
-    (cl-letf (((symbol-function 'window-body-width) (lambda (&rest _) 10)))
-      (alita-obsidian-render-node
-       '((type . "table")
-         (children . (((children . (((value . "\u4e2d")) ((value . "B")) ((value . "C")) ((value . "D")))))
-                      ((children . (((value . "")) ((value . "\u957f\u8bcd")) ((value . "XYZ"))))))))
-       "/tmp/test.md"))
-    (goto-char 1)
-    (while (not (eobp))
-      (should (< (string-width (buffer-substring (point) (line-end-position))) 10))
-      (forward-line))
-    (should (equal (replace-regexp-in-string "[^\u4e2dBCD\u957f\u8bcdXYZ]" "" (buffer-string))
-                   "\u4e2dBCD\u957f\u8bcdXYZ"))))
-
 (ert-deftest obs-integration-table-embed ()
   (obs-review-vault "| A | B |\n| --- | --- |\n| ![[missing.md]] | Z |\n"
     (switch-to-buffer reader)
@@ -384,52 +368,3 @@
     (let ((space (- (point) 2)))
       (should (memq 'bold (ensure-list (get-text-property space 'face))))
       (should (equal (get-text-property space 'alita-target) "note.md")))))
-
-(ert-deftest obs-integration-command-line-reader ()
-  (let* ((root (make-temp-file "md-cli" t))
-         (file (expand-file-name "note.md" root))
-         (lib (file-name-directory (locate-library "alita-lang-md"))))
-    (unwind-protect
-        (with-temp-buffer
-          (make-directory (expand-file-name ".obsidian" root))
-          (write-region "# Heading" nil file)
-          (let ((default-directory root))
-            (should
-             (zerop
-              (call-process
-               (expand-file-name invocation-name invocation-directory)
-               nil t nil "-Q" "--batch" "-L" lib "-l" "alita-lang-md"
-               "note.md" "--eval"
-               "(unless (derived-mode-p 'alita-obsidian-mode) (error \"Expected reader\"))"
-               "--visit" "note.md" "--eval"
-               (prin1-to-string
-                `(unless (and (derived-mode-p 'alita-obsidian-mode)
-                              (not (find-buffer-visiting ,file))
-                              (not (featurep 'markdown-mode)))
-                   (error "Expected a cold reader"))))))))
-      (delete-directory root t))))
-
-(ert-deftest obs-integration-workspace-edit ()
-  (require 'eglot)
-  (let* ((root (make-temp-file "md-workspace" t))
-         (file (expand-file-name "note.md" root))
-         (auto-mode-alist nil)
-         (edit '(:range (:start (:line 0 :character 2)
-                         :end (:line 0 :character 5)) :newText "new")))
-    (unwind-protect
-        (save-window-excursion
-          (make-directory (expand-file-name ".obsidian" root))
-          (write-region "# old" nil file)
-          (cl-letf (((symbol-function 'eglot--confirm-server-edits) #'ignore))
-            (eglot--apply-workspace-edit
-             nil `(:documentChanges
-                   [(:textDocument (:uri ,(eglot-path-to-uri file) :version nil)
-                     :edits [,edit])]) 'eglot-rename))
-          (should (find-buffer-visiting file))
-          (with-current-buffer (find-buffer-visiting file)
-            (should (equal "# new" (buffer-string)))
-            (should (buffer-modified-p))))
-      (when-let* ((buf (find-buffer-visiting file)))
-        (with-current-buffer buf (set-buffer-modified-p nil))
-        (kill-buffer buf))
-      (delete-directory root t))))

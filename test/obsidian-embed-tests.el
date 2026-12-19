@@ -131,9 +131,14 @@
                             (subst-char-in-string ?\n ?\s (buffer-string))))))
 
 (ert-deftest alita-embed-resize ()
-  (skip-unless (image-type-available-p 'png))
-  (let ((pixels 480))
-    (cl-letf (((symbol-function 'window-body-width) (lambda (&rest _) pixels))
+  ;; Terminal-only builds can still verify the image spec on each reflow.
+  (let ((pixels 480)
+        (make-image (if (image-type-available-p 'png)
+                        (symbol-function 'create-image)
+                      (lambda (file _type _data &rest props)
+                        (append (list 'image :file file) props)))))
+    (cl-letf (((symbol-function 'create-image) make-image)
+              ((symbol-function 'window-body-width) (lambda (&rest _) pixels))
               ((symbol-function 'frame-char-width) (lambda (&rest _) 8)))
       (alita-embed-test-with '("sub/p.png")
         (let ((coding-system-for-write 'no-conversion))
