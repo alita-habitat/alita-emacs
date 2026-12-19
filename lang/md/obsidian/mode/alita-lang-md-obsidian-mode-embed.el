@@ -6,6 +6,8 @@
 (require 'alita-lang-md-shared-vault)
 (declare-function alita-obsidian-parse "alita-lang-md-obsidian-service" (file text callback))
 (require 'alita-lang-md-obsidian-document)
+(defvar-local alita-obsidian-after-embed-hook nil
+  "Functions called with the start and end of each inserted note batch.")
 (defvar-local alita-obsidian-embed--slots nil)
 (defvar-local alita-obsidian-embed--timer nil)
 (defvar-local alita-obsidian-embed--paused nil)
@@ -63,8 +65,10 @@
       (condition-case err
           (let* ((batch (cl-loop repeat 2 while nodes collect (pop nodes)))
                  (bounds (alita-obsidian-render-embed-body
-                          slot batch file nil appendp)))
-            (alita-obsidian-embed--scan (car bounds) (cdr bounds) ancestry)
+                          slot batch file nil appendp))
+                 (end (copy-marker (cdr bounds) t)))
+            (run-hook-with-args 'alita-obsidian-after-embed-hook (car bounds) end)
+            (alita-obsidian-embed--scan (car bounds) end ancestry)
             (if (null nodes)
                 (overlay-put slot 'request nil)
               (run-at-time 0 nil #'alita-obsidian-embed--insert
