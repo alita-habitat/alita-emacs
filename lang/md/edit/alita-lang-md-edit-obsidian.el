@@ -1,9 +1,9 @@
 ;;; alita-lang-md-edit-obsidian.el --- Obsidian wiki links -*- lexical-binding: t; -*-
 
-(require 'seq)
 (require 'subr-x)
 
 (require 'alita-lang-md-shared-vault)
+(require 'alita-lang-md-shared-link)
 
 (defvar obsidian-markdown-following-link nil)
 (defvar-local obsidian-markdown-buffer-p nil
@@ -45,26 +45,9 @@ When OTHER is non-nil, switch to the next window before opening it."
   "Look for FILENAME from DIRECTORY up to the Vault root.
 When SKIP-CURRENT is non-nil, the native resolver already searched
 the starting subtree for FILENAME."
-  (let* ((suffix (concat "/" (string-remove-prefix "./" filename)))
-         (regexp (concat "\\`" (regexp-quote (file-name-nondirectory filename)) "\\'"))
-         previous
-         found)
-    (while (and directory (not found))
-      (unless (and skip-current (not previous))
-        (setq found
-              (seq-find
-               (lambda (candidate) (string-suffix-p suffix candidate))
-               (directory-files-recursively
-                directory regexp nil
-                (lambda (subdirectory)
-                  (not (equal (file-name-as-directory subdirectory) previous)))))))
-      (let ((parent (file-name-directory (directory-file-name directory))))
-        (setq previous directory
-              directory (unless (or found (equal directory parent)
-                                    (file-directory-p
-                                     (expand-file-name ".obsidian" directory)))
-                          parent))))
-    found))
+  (when-let* ((root (alita-md-vault-root (file-name-as-directory directory))))
+    (alita-md-link-nearest root directory
+                           (list (string-remove-prefix "./" filename)) skip-current)))
 
 (defun obsidian-markdown-resolve-wiki-link (resolve name)
   "Use RESOLVE for NAME, then try the Vault fallback when following a link."
