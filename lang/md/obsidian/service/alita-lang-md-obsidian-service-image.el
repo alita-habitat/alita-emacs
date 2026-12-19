@@ -10,7 +10,7 @@
 
 (cl-defstruct (alita-obsidian-service-image--job
                (:conc-name alita-obsidian-service-image--))
-  url file listeners temp stop)
+  url file listeners temp stop broken-attrs)
 
 (defvar alita-obsidian-service-image--jobs (make-hash-table :test #'equal))
 (defvar alita-obsidian-service-image--queue nil)
@@ -98,6 +98,10 @@ Read at most 64 header bytes and 12 trailer bytes on the reader thread."
           (unless ok (error "%s" failure))
           (unless (alita-obsidian-service-image--valid-p temp)
             (error "Invalid or oversized image"))
+          ;; Discard only the original broken entry, ignoring access time.
+          (when-let* ((broken (alita-obsidian-service-image--broken-attrs job))
+                      ((equal broken (nthcdr 5 (file-attributes file)))))
+            (delete-file file))
           ;; A cold download needs only curl.  Never overwrite a file
           ;; that appeared concurrently without validating the candidate.
           (if (file-exists-p file)
@@ -105,6 +109,9 @@ Read at most 64 header bytes and 12 trailer bytes on the reader thread."
                     (alita-obsidian-process-image-validate
                      temp (apply-partially #'alita-obsidian-service-image--publish job)))
             (rename-file temp file nil)
+            (when (and (alita-obsidian-service-image--broken-attrs job)
+                       (fboundp 'clear-image-cache))
+              (clear-image-cache file))
             (alita-obsidian-service-image--finish job file nil)))
       (error (alita-obsidian-service-image--finish job nil (error-message-string err))))))
 
@@ -115,16 +122,13 @@ Read at most 64 header bytes and 12 trailer bytes on the reader thread."
     (condition-case err
         (progn
           (make-directory dir t)
-          ;; Discard only a known broken regular file before starting curl.
-          ;; Any file arriving during the download still requires decoding.
+          ;; Remember the broken entry so a failed download can be retried.
           (when-let* ((attrs (file-attributes file))
                       ((null (file-attribute-type attrs)))
                       ((file-regular-p file))
                       ((<= (file-attribute-size attrs) alita-obsidian-process-image-max-bytes))
-                      ((not (alita-obsidian-service-image--valid-p file)))
-                      ;; Compare mtime through device ID, ignoring read access time.
-                      ((equal (nthcdr 5 attrs) (nthcdr 5 (file-attributes file)))))
-            (delete-file file))
+                      ((not (alita-obsidian-service-image--valid-p file))))
+            (setf (alita-obsidian-service-image--broken-attrs job) (nthcdr 5 attrs)))
           (let ((temp (make-temp-file (expand-file-name ".download-" dir))))
             (setf (alita-obsidian-service-image--temp job) temp)
             (cl-incf alita-obsidian-service-image--active)

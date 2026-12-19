@@ -295,8 +295,8 @@ The link header itself still belongs to the enclosing note."
         (error (alita-obsidian-embed--failure slot (error-message-string err)))))))
 
 (defun alita-obsidian-embed--published (slot)
-  ;; Pending readers get their own completion callback for this publication.
-  (when (and (overlay-buffer slot) (not (overlay-get slot 'request)))
+  ;; A pending fetch may still be waiting for its subscription timer.
+  (when (overlay-buffer slot)
     (with-current-buffer (overlay-buffer slot)
       (overlay-put slot 'image-width nil)
       (unless alita-obsidian-embed--paused
@@ -323,16 +323,16 @@ The link header itself still belongs to the enclosing note."
               (with-current-buffer (overlay-buffer slot)
                 (overlay-put slot 'request nil)
                 (overlay-put slot 'unsubscribe nil)
-                (if (not file)
-                    (alita-obsidian-embed--fetch-error slot reason)
-                  ;; The cache path and layout can be unchanged for new bytes.
+                (cond
+                 ((not file) (alita-obsidian-embed--fetch-error slot reason))
+                 ;; Existing watchers already laid out this publication.
+                 ((not (equal file (overlay-get slot 'image-file)))
                   (alita-obsidian-embed--unwatch slot)
                   (overlay-put slot 'image-unwatch
                                (alita-obsidian-service-image-watch
                                 file (lambda () (alita-obsidian-embed--published slot))))
-                  (overlay-put slot 'image-width nil)
                   (overlay-put slot 'image-file file)
-                  (alita-obsidian-embed--fit slot)))))
+                  (alita-obsidian-embed--published slot))))))
           force))
       (error
        (overlay-put slot 'request nil)
