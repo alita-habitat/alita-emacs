@@ -123,7 +123,7 @@
    (dolist (name '("Project.v2.md" "Project.md" "Project.v2.pdf"))
      (with-temp-file (expand-file-name name (file-name-directory source))))
    (with-temp-file source
-     (insert "[[Project.v2]]\n[[Project.v2.md|别名]]\n[[Project]]\n"
+     (insert "[[Project.v2]]\n[[Project.v2.md|\u522b\u540d]]\n[[Project]]\n"
              "[[Project.v2.pdf|Project.v2]]\n[[Other|Project.v2.md]]\n"
              "[link](Project%2Ev2#section)\n"))
    (dolist (case '(("Project.v2" 1 2 6) ("Project" 3)))

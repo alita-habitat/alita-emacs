@@ -69,8 +69,10 @@
   (let ((target (copy-sequence target))
         (source (or (get-text-property start 'alita-source) alita-obsidian-file))
         (line (or (get-text-property start 'alita-line) 1)))
-    (alita-obsidian-bases-replace start end target source line (format "⏳ %s" target))
-    (set-marker-insertion-type start t)
+    ;; Follow preceding replacements even before our own query starts.
+    (let ((pos (marker-position start)))
+      (alita-obsidian-bases-replace pos end target source line (format "⏳ %s" target))
+      (set-marker start pos))
     (alita-obsidian-bases--query start target source line nil)))
 
 (defun alita-obsidian-bases--scan (beg limit)
@@ -85,7 +87,7 @@
           ;; Some renderers include the block separator in the property.
           (let ((limit (if (eq (char-before end) ?\n) (1- end) end)))
             (when (> limit pos)
-              (push (list (copy-marker pos) (copy-marker limit) target) regions))))
+              (push (list (copy-marker pos t) (copy-marker limit) target) regions))))
         (setq pos end)))
     (dolist (region (nreverse regions))
       (apply #'alita-obsidian-bases--start region))))

@@ -1,6 +1,8 @@
 ;;; obsidian-bases-tests.el --- Isolated Bases tests -*- lexical-binding: t; -*-
 
 (require 'ert)
+(require 'obsidian-reader-fixture
+         (expand-file-name "obsidian-reader-fixture" (file-name-directory load-file-name)))
 (require 'cl-lib)
 (add-to-list 'load-path (expand-file-name "../lang/md" (file-name-directory load-file-name)))
 (require 'alita-lang-md)
@@ -205,8 +207,28 @@
                     "Gemini/Habitat/Bases/Tasks.base#Other" rows nil)))
     (should (equal "check, T10" (alist-get 'ID (car rows))))))
 
+(ert-deftest obs-bases-adjacent-queries ()
+  (dolist (reverse-order '(nil t))
+    (alita-test-with-reader
+      (setq-local alita-obsidian-file "/Vault A/Note.md")
+      (alita-obsidian-bases-setup)
+      (let (jobs)
+        (dolist (name '("A.base" "B.base"))
+          (insert (propertize name 'alita-embed name)))
+        (cl-letf (((symbol-function 'alita-obsidian-bases-query)
+                   (lambda (target _source callback)
+                     (push (cons target callback) jobs) nil)))
+          (alita-obsidian-bases-refresh)
+          (should (equal (mapcar #'car jobs) '("B.base" "A.base")))
+          (should (string-match-p "A.base.*B.base" (buffer-string)))
+          (dolist (job (if reverse-order jobs (reverse jobs)))
+            (funcall (cdr job) (list (list (cons 'Name (concat "ready-" (car job))))) nil))
+          (goto-char (point-min))
+          (should (search-forward "ready-A.base" nil t))
+          (should (search-forward "ready-B.base" nil t)))))))
+
 (ert-deftest obs-review-live-bases ()
-  (with-temp-buffer
+  (alita-test-with-reader
     (setq-local alita-obsidian-file "/Vault A/Note.md")
     (alita-bases-test-insert "view.base")
     (alita-obsidian-bases-setup)

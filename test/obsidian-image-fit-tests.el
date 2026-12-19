@@ -1,5 +1,7 @@
 ;;; obsidian-image-fit-tests.el --- Reader image layout -*- lexical-binding: t; -*-
 (require 'ert)
+(require 'obsidian-reader-fixture
+         (expand-file-name "obsidian-reader-fixture" (file-name-directory load-file-name)))
 (require 'cl-lib)
 (add-to-list 'load-path (expand-file-name "../lang/md" (file-name-directory load-file-name)))
 (require 'alita-lang-md)
@@ -11,7 +13,7 @@
 
 (defmacro alita-image-fit-with (node &rest body)
   (declare (indent 1))
-  `(with-temp-buffer
+  `(alita-test-with-reader
      (alita-obsidian-mode)
      (setq alita-obsidian-file "/tmp/reader.md")
      (let ((inhibit-read-only t))

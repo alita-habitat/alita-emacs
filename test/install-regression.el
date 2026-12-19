@@ -100,6 +100,32 @@
     (when (herdr-app-active-p)
       (call-interactively #'alita-herdr-stop))))
 
+(defun alita-install-test--cold-visits ()
+  "Check native visits without inheriting the startup process's loaded modes."
+  (let* ((process-environment (copy-sequence process-environment))
+         (home (expand-file-name "../visit/" (expand-file-name "~")))
+         (default-directory home)
+         (paths (append (mapcar (lambda (lib) (file-name-directory (locate-library lib)))
+                                '("herdr-emacs" "alita-file-tree" "markdown-mode"))
+                        (mapcar (lambda (path) (expand-file-name path user-emacs-directory))
+                                '("lang/md" "ui/icons" "ui/dashboard" "integrations/herdr")))))
+    (setenv "HOME" home)
+    (setenv "ALITA_RESULTS" nil)
+    (with-temp-buffer
+      (let ((status
+             (apply #'call-process (expand-file-name invocation-name invocation-directory)
+                    nil t nil "-Q" "--batch"
+                    (append (mapcan (lambda (path) (list "-L" path)) paths)
+                            (list "-l" (expand-file-name "test/strict-ert.el" user-emacs-directory)
+                                  "-l" (expand-file-name "test/md-visit-tests.el" user-emacs-directory)
+                                  "--eval" (prin1-to-string
+                                            '(alita-check-run
+                                              '(md-visit-native md-visit-parser-discovery
+                                                md-visit-cli))))))))
+        (unless (equal status 0)
+          (ert-fail (list "Cold visit checks failed" status (buffer-string))))
+        (message "Cold visit checks passed: md-visit-native md-visit-parser-discovery md-visit-cli")))))
+
 (defun alita-install-test--rebuild ()
   (call-interactively #'config-rebuild-cache)
   (let ((process config-compile--process)
@@ -118,6 +144,8 @@
     (pcase action
       ((or "first-start" "reuse" "rebuild")
        (alita-install-test--config-start (not (equal action "first-start")))
+       (when (equal action "first-start")
+         (alita-install-test--cold-visits))
        (when (equal action "rebuild")
          (alita-install-test--rebuild)))
       (_

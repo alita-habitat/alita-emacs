@@ -63,6 +63,9 @@ Read at most 64 header bytes and 12 trailer bytes on the reader thread."
     (condition-case err
         (progn
           (unless ok (error "%s" failure))
+          ;; An external decoder may support formats this Emacs cannot show.
+          (when (and (display-graphic-p) (not (create-image temp nil nil :max-width 1)))
+            (error "Image format unavailable in this Emacs"))
           (rename-file temp file t)
           (when (fboundp 'clear-image-cache)
             (clear-image-cache file))

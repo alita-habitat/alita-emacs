@@ -1,9 +1,30 @@
 ;;; obsidian-image-service-tests.el --- Offline HTTP image checks -*- lexical-binding: t; -*-
 (require 'ert)
+(require 'obsidian-reader-fixture
+         (expand-file-name "obsidian-reader-fixture" (file-name-directory load-file-name)))
 (require 'cl-lib)
 (add-to-list 'load-path (expand-file-name "../lang/md" (file-name-directory load-file-name)))
 (require 'alita-lang-md)
 (require 'alita-lang-md-obsidian-service-image)
+
+(ert-deftest alita-image-preserve-cache-on-unsupported-format ()
+  (let* ((dir (make-temp-file "unsupported-image" t))
+         (old (expand-file-name "cached" dir))
+         (candidate (expand-file-name "download" dir))
+         (alita-obsidian-service-image--active 1)
+         (job (make-alita-obsidian-service-image--job :file old :temp candidate)))
+    (unwind-protect
+        (progn
+          (write-region "old" nil old nil 'silent)
+          (write-region "new" nil candidate nil 'silent)
+          (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t))
+                    ((symbol-function 'create-image) #'ignore))
+            (alita-obsidian-service-image--publish job t nil))
+          (should-not (file-exists-p candidate))
+          (with-temp-buffer
+            (insert-file-contents old)
+            (should (equal (buffer-string) "old"))))
+      (delete-directory dir t))))
 
 (defun alita-image-test-wait (ready)
   (let ((end (+ 3 (float-time))))
@@ -235,7 +256,7 @@ esac\n"))
                 ((symbol-function 'clear-image-cache) (lambda (file) (push file cleared)))
                 ((symbol-function 'window-body-width) (lambda (&rest _) width)))
         (dotimes (visit 2)
-          (with-temp-buffer
+          (alita-test-with-reader
             (alita-obsidian-mode)
             (setq alita-obsidian-file (expand-file-name "reader.md" dir))
             (let ((inhibit-read-only t))

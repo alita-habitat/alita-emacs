@@ -1,5 +1,7 @@
 ;;; obsidian-embed-tests.el --- Isolated embed checks -*- lexical-binding: t; -*-
 (require 'ert)
+(require 'obsidian-reader-fixture
+         (expand-file-name "obsidian-reader-fixture" (file-name-directory load-file-name)))
 (require 'cl-lib)
 (add-to-list 'load-path (expand-file-name "../lang/md" (file-name-directory load-file-name)))
 (require 'alita-lang-md)
@@ -23,7 +25,7 @@
           (pic (expand-file-name "sub/p.png" dir))
           calls)
      (unwind-protect
-         (with-temp-buffer
+         (alita-test-with-reader
            (make-directory (expand-file-name ".obsidian" dir))
            (make-directory (file-name-directory note))
            (dolist (file (list main note pic)) (write-region "x" nil file nil 'silent))
@@ -107,7 +109,7 @@
                                 ((type . "embed") (target . "Tasks.base#Open"))))))
            callbacks parses)
       (unwind-protect
-          (with-temp-buffer
+          (alita-test-with-reader
             (make-directory (expand-file-name ".obsidian" dir))
             (dolist (name '("A.md" "B.md" "p.png" "Outer.md"))
               (write-region "x" nil (expand-file-name name dir) nil 'silent))
