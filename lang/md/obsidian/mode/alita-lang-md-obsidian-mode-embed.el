@@ -12,6 +12,14 @@
 (defvar-local alita-obsidian-embed--timer nil)
 (defvar-local alita-obsidian-embed--paused nil)
 
+(defun alita-obsidian-embed-in-body-p (pos)
+  "Return non-nil inside an embedded copy, even for same-file sections.
+The link header itself still belongs to the enclosing note."
+  (cl-some (lambda (slot)
+             (when-let* ((header (overlay-get slot 'header-length)))
+               (>= pos (+ (overlay-start slot) header))))
+           (overlays-at pos)))
+
 (defun alita-obsidian-embed--title (node)
   (or (alist-get 'value node) (alist-get 'displayText node)
       (mapconcat #'alita-obsidian-embed--title (alist-get 'children node) "")))
@@ -301,8 +309,6 @@
                 (overlay-put slot 'unsubscribe nil)
                 (if (not file)
                     (alita-obsidian-embed--fetch-error slot reason)
-                  (when (and force (fboundp 'clear-image-cache))
-                    (clear-image-cache file))
                   ;; The cache path and layout can be unchanged for new bytes.
                   (overlay-put slot 'image-width nil)
                   (overlay-put slot 'image-file file)

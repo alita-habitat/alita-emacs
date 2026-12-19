@@ -136,6 +136,9 @@
       (let ((inhibit-read-only t))
         (dotimes (i 25)
           (insert (propertize "child\n" 'alita-source "B.md" 'alita-line (1+ i)))))
+      ;; A same-file section or block can have a later line than the host.
+      (let ((slot (alita-obsidian-render-embed-slot (point-min) (+ (point-min) 6))))
+        (alita-obsidian-render-embed-body slot (list (obs-test-node "copy" 24)) file))
       (switch-to-buffer source)
       (should (eq reader (alita-obsidian-open file)))
       (funcall (cdar requests) nodes t nil)

@@ -49,6 +49,30 @@ esac\n"))
        (delete-directory dir t))))
 
 (ert-deftest alita-image-service-cache-and-force ()
+  ;; A cold read still works with curl alone.  A refresh without a
+  ;; decoder must leave that file intact and report how to retry.
+  (alita-image-test-with
+    (let ((exec-path (list dir)))
+      (alita-obsidian-service-image-fetch url callback)
+      (alita-image-test-wait (lambda () results))
+      (let ((cached (caar results)))
+        (should (file-regular-p cached))
+        (with-temp-file (expand-file-name "pic" dir)
+          (set-buffer-multibyte nil)
+          (insert "GIF89a" (make-string 26 0) "\0;"))
+        (alita-obsidian-service-image-fetch url callback t)
+        (alita-image-test-wait (lambda () (cdr results)))
+        (should-not (caar results))
+        (should (string-search "ImageMagick" (cadar results)))
+        (with-temp-buffer
+          (insert-file-contents-literally cached)
+          (should (= 1 (char-after 7)))))))
+  ;; Windows ships an unrelated filesystem utility named convert.exe.
+  (let ((system-type 'windows-nt) programs)
+    (cl-letf (((symbol-function 'executable-find)
+               (lambda (name &rest _) (push name programs) nil)))
+      (should-error (alita-obsidian-process-image-validate "unused" #'ignore))
+      (should-not (member "convert" programs))))
   (alita-image-test-with
     (let ((cancel (alita-obsidian-service-image-fetch url callback)))
       (alita-obsidian-service-image-fetch url callback)
@@ -64,7 +88,11 @@ esac\n"))
         (should (equal (car results) (cadr results)))
         (delete-file (expand-file-name "pic" dir))
         (alita-obsidian-service-image-fetch url callback t)
-        (alita-image-test-wait (lambda () (= 3 (length results))))
+        (let (ordinary)
+          (alita-obsidian-service-image-fetch
+           url (lambda (path err) (setq ordinary (list path err))))
+          (alita-image-test-wait (lambda () (and ordinary (= 3 (length results)))))
+          (should (equal ordinary (list file nil))))
         (should (stringp (cadar results)))
         (should (file-exists-p file))
         (with-temp-buffer
@@ -211,6 +239,20 @@ esac\n"))
                                           (overlays-at (point))))))
                 (should (equal (shown) a))
                 (should-not cleared)
+                ;; Valid GIF boundaries alone do not imply decodable pixels.
+                (with-temp-file pic
+                  (set-buffer-multibyte nil)
+                  (insert "GIF89a" (make-string 26 0) "\0;"))
+                (call-interactively #'alita-obsidian-image-refresh)
+                (alita-image-test-wait
+                 (lambda () (not (cl-some (lambda (o) (overlay-get o 'request))
+                                          (overlays-at (point))))))
+                (should (equal (shown) a))
+                (should (equal (funcall bytes
+                                        (expand-file-name (secure-hash 'sha256 url)
+                                                          alita-obsidian-service-image-cache-directory))
+                               a))
+                (should-not cleared)
                 (with-temp-file pic (set-buffer-multibyte nil) (insert b))
                 (call-interactively #'alita-obsidian-image-refresh)
                 (alita-image-test-wait (lambda () (equal (shown) b)))
@@ -223,4 +265,4 @@ esac\n"))
                 (should-error (alita-obsidian-image-refresh) :type 'user-error))))))
       (with-temp-buffer
         (insert-file-contents log)
-        (should (= 3 (count-lines (point-min) (point-max))))))))
+        (should (= 4 (count-lines (point-min) (point-max))))))))

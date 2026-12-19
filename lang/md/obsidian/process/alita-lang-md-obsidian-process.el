@@ -205,6 +205,40 @@ as they arrive.  Wait only when SYNC is required by a synchronous API."
            (list (match-string 1 response) nil))
           (t (list nil "Unexpected image HTTP response")))))
 
+(defun alita-obsidian-process-image-validate (file callback)
+  "Decode FILE asynchronously and report success or failure to CALLBACK.
+Return a function that cancels decoding and removes any temporary output."
+  (let* ((default-directory temporary-file-directory)
+         output
+         (command
+          (cond
+           ((and (eq system-type 'darwin) (executable-find "sips"))
+            (setq output (make-temp-file "obsidian-decode-" nil ".png"))
+            (list "sips" "-s" "format" "png" "-Z" "1" file "--out" output))
+           ((executable-find "magick") (list "magick" (concat file "[0]") "null:"))
+           ((executable-find "ffmpeg")
+            (list "ffmpeg" "-v" "error" "-xerror" "-nostdin" "-protocol_whitelist" "file"
+                  "-f" "image2pipe" "-i" file "-frames:v" "1" "-abort_on" "empty_output"
+                  "-f" "null" "-"))
+           ;; Legacy ImageMagick on Linux.  Windows convert.exe manages volumes.
+           ((and (eq system-type 'gnu/linux) (executable-find "convert"))
+            (list "convert" (concat file "[0]") "null:"))
+           (t (error "Keeping cached image: refresh needs sips, ImageMagick or FFmpeg")))))
+    (let ((stop
+           (alita-obsidian-process-run
+            "obsidian-decode" command
+            (lambda (status)
+              (if (and (zerop status)
+                       (or (not output) (> (file-attribute-size (file-attributes output)) 0)))
+                  (list t nil)
+                (list nil "Image decoding failed")))
+            (lambda (ok err)
+              (when output (ignore-errors (delete-file output)))
+              (funcall callback ok err)))))
+      (lambda ()
+        (when stop (funcall stop))
+        (when output (ignore-errors (delete-file output)))))))
+
 (defun alita-obsidian-process-image-download (url temp callback)
   "Download URL into TEMP and call CALLBACK with success and error.
 Return a cancellation function.  Validate each redirect before following it."

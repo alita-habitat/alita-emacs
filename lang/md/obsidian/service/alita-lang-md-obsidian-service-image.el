@@ -63,10 +63,29 @@ Read at most 64 header bytes and 12 trailer bytes on the reader thread."
     (condition-case err
         (progn
           (unless ok (error "%s" failure))
+          (rename-file temp file t)
+          (when (fboundp 'clear-image-cache)
+            (clear-image-cache file))
+          (alita-obsidian-service-image--finish job file nil))
+      (error (alita-obsidian-service-image--finish job nil (error-message-string err))))))
+
+(defun alita-obsidian-service-image--validate (job ok failure)
+  "Decode the candidate outside Emacs before replacing any cached bytes."
+  (let ((temp (alita-obsidian-service-image--temp job))
+        (file (alita-obsidian-service-image--file job)))
+    (condition-case err
+        (progn
+          (unless ok (error "%s" failure))
           (unless (alita-obsidian-service-image--valid-p temp)
             (error "Invalid or oversized image"))
-          (rename-file temp file t)
-          (alita-obsidian-service-image--finish job file nil))
+          ;; A cold download needs only curl.  Never overwrite a file
+          ;; that appeared concurrently without validating the candidate.
+          (if (file-exists-p file)
+              (setf (alita-obsidian-service-image--stop job)
+                    (alita-obsidian-process-image-validate
+                     temp (apply-partially #'alita-obsidian-service-image--publish job)))
+            (rename-file temp file nil)
+            (alita-obsidian-service-image--finish job file nil)))
       (error (alita-obsidian-service-image--finish job nil (error-message-string err))))))
 
 (defun alita-obsidian-service-image--start (job)
@@ -74,13 +93,7 @@ Read at most 64 header bytes and 12 trailer bytes on the reader thread."
          (dir (file-name-directory file))
          (url (alita-obsidian-service-image--url job)))
     (condition-case err
-        (cond
-         ((or (file-remote-p file) (not (alita-obsidian-process-image-url-p url)))
-          (error "Invalid image URL or cache directory"))
-         ((and (not (cl-some #'cdr (alita-obsidian-service-image--listeners job)))
-               (alita-obsidian-service-image--valid-p file))
-          (alita-obsidian-service-image--finish job file nil))
-         (t
+        (progn
           (make-directory dir t)
           (let ((temp (make-temp-file (expand-file-name ".download-" dir))))
             (setf (alita-obsidian-service-image--temp job) temp)
@@ -88,20 +101,17 @@ Read at most 64 header bytes and 12 trailer bytes on the reader thread."
             (setf (alita-obsidian-service-image--stop job)
                   (alita-obsidian-process-image-download
                    url temp
-                   (apply-partially #'alita-obsidian-service-image--publish job))))))
+                   (apply-partially #'alita-obsidian-service-image--validate job)))))
       (error (alita-obsidian-service-image--finish job nil (error-message-string err))))))
 
 (defun alita-obsidian-service-image--pump ()
   (when (and alita-obsidian-service-image--queue (< alita-obsidian-service-image--active 4))
     (alita-obsidian-service-image--start (pop alita-obsidian-service-image--queue))))
 
-(defun alita-obsidian-service-image-fetch (url callback &optional force)
-  "Fetch URL and asynchronously call CALLBACK with (absolute-file error-message).
-FORCE bypasses disk cache.  Return a zero-argument unsubscribe function."
-  (let* ((file (expand-file-name (secure-hash 'sha256 url)
-                                 alita-obsidian-service-image-cache-directory))
-         (jobs alita-obsidian-service-image--jobs)
-         (entry (cons callback force))
+(defun alita-obsidian-service-image--subscribe (url file callback)
+  "Share downloads only between readers that need fresh bytes."
+  (let* ((jobs alita-obsidian-service-image--jobs)
+         (entry (list callback))
          (job (or (gethash file jobs)
                   (let ((new (make-alita-obsidian-service-image--job :url url :file file)))
                     (puthash file new jobs)
@@ -120,5 +130,27 @@ FORCE bypasses disk cache.  Return a zero-argument unsubscribe function."
                 (delq job alita-obsidian-service-image--queue))
           (when-let* ((stop (alita-obsidian-service-image--stop job))) (funcall stop))
           (alita-obsidian-service-image--finish job nil nil))))))
+
+(defun alita-obsidian-service-image-fetch (url callback &optional force)
+  "Fetch URL and asynchronously call CALLBACK with (absolute-file error-message).
+FORCE bypasses disk cache.  Return a zero-argument unsubscribe function."
+  (let* ((file (expand-file-name (secure-hash 'sha256 url)
+                                 alita-obsidian-service-image-cache-directory))
+         stop
+         ;; Check each reader's cache before joining a possible forced refresh.
+         (timer
+          (run-at-time
+           0 nil
+           (lambda ()
+             (cond
+              ((or (file-remote-p file) (not (alita-obsidian-process-image-url-p url)))
+               (funcall callback nil "Invalid image URL or cache directory"))
+              ((and (not force)
+                    (ignore-errors (alita-obsidian-service-image--valid-p file)))
+               (funcall callback file nil))
+              (t (setq stop (alita-obsidian-service-image--subscribe url file callback))))))))
+    (lambda ()
+      (cancel-timer timer)
+      (when stop (funcall stop)))))
 
 (provide 'alita-lang-md-obsidian-service-image)

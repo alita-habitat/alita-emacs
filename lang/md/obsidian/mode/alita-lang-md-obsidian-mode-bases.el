@@ -25,9 +25,13 @@
           (widen)
           (when (eq target (get-text-property marker 'alita-embed))
             (unless (and previous (not err) (equal rows (car previous)))
-              (alita-obsidian-bases-replace
-               marker (next-single-property-change marker 'alita-embed nil (point-max))
-               target source line (alita-obsidian-bases-display target rows err)))
+              ;; Follow insertions by the preceding embed, but stay at
+              ;; the front of our own table when replacing it.
+              (let ((start (marker-position marker)))
+                (alita-obsidian-bases-replace
+                 start (next-single-property-change start 'alita-embed nil (point-max))
+                 target source line (alita-obsidian-bases-display target rows err))
+                (set-marker marker start)))
             ;; Only a successful query may schedule a successor.  A manual
             ;; refresh retries failures, including unregistered Vaults.
             (unless err
@@ -66,6 +70,7 @@
         (source (or (get-text-property start 'alita-source) alita-obsidian-file))
         (line (or (get-text-property start 'alita-line) 1)))
     (alita-obsidian-bases-replace start end target source line (format "⏳ %s" target))
+    (set-marker-insertion-type start t)
     (alita-obsidian-bases--query start target source line nil)))
 
 (defun alita-obsidian-bases--scan (beg limit)
