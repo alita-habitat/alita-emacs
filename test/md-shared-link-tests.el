@@ -34,4 +34,20 @@
                            (obsidian-markdown-resolve-wiki-link native "Two_Words")))))
       (delete-directory root t))))
 
+(ert-deftest alita-md-shared-index-order ()
+  (let* ((root (file-name-as-directory (make-temp-file "wiki" t)))
+         (index (make-hash-table :test #'equal))
+         (alita-md-link-index-function nil))
+    (unwind-protect
+        (progn
+          (dolist (name '("a/X.md" "a-b/X.md" "X.md"))
+            (let ((file (expand-file-name name root)))
+              (make-directory (file-name-directory file) t)
+              (write-region "x" nil file nil 'silent)))
+          (iter-do (_ (alita-md-link-build-index root index)))
+          (let ((expected (alita-md-link-nearest root root '("X.md")))
+                (alita-md-link-index-function (lambda (_) index)))
+            (should (equal expected (alita-md-link-nearest root root '("X.md"))))))
+      (delete-directory root t))))
+
 ;;; md-shared-link-tests.el ends here

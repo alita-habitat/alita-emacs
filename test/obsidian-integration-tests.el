@@ -369,6 +369,40 @@
       (should (memq 'bold (ensure-list (get-text-property space 'face))))
       (should (equal (get-text-property space 'alita-target) "note.md")))))
 
+(ert-deftest obs-integration-dired-display ()
+  (require 'dired)
+  (obs-review-vault "Note"
+    (let ((listing (dired-noselect root)))
+      (unwind-protect
+          (progn
+            (switch-to-buffer listing)
+            (should (dired-goto-file file))
+            (call-interactively #'dired-display-file)
+            (should (eq listing (current-buffer)))
+            (should (get-buffer-window reader))
+            (should-not (find-buffer-visiting file))
+            (let ((source (find-file-noselect file)))
+              (unwind-protect
+                  (should (eq source (find-buffer-visiting file)))
+                (kill-buffer source))))
+        (kill-buffer listing)))))
+
+(ert-deftest obs-integration-dired-mouse-frame ()
+  (require 'dired)
+  (obs-review-vault "Note"
+    (let ((listing (dired-noselect root)) displayed)
+      (unwind-protect
+          (progn
+            (switch-to-buffer listing)
+            (should (dired-goto-file file))
+            (cl-letf (((symbol-function 'switch-to-buffer-other-frame)
+                       (lambda (buffer &rest _) (setq displayed buffer))))
+              (dired-mouse-find-file-other-frame
+               (list 'mouse-2 (list (selected-window) (point) '(0 . 0) 0))))
+            (should (eq displayed reader))
+            (should-not (find-buffer-visiting file)))
+        (kill-buffer listing)))))
+
 (ert-deftest obs-integration-user-visits ()
   (require 'dired)
   (obs-review-vault "Note"

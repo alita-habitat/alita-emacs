@@ -118,7 +118,8 @@
 
 (ert-deftest alita-embed-image-refresh ()
   (let (widths)
-    (cl-letf (((symbol-function 'create-image)
+    (cl-letf (((symbol-function 'clear-image-cache) nil)
+              ((symbol-function 'create-image)
                (lambda (_file _type _data &rest props)
                  (push (plist-get props :max-width) widths) '(image :type png))))
       (alita-embed-test-with '("sub/p.png|50")

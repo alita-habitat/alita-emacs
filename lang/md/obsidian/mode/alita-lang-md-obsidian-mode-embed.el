@@ -195,7 +195,7 @@
             (let ((key (cons (file-truename file) fragment)))
               (cond
                (imagep
-                (clear-image-cache file)
+                (when (fboundp 'clear-image-cache) (clear-image-cache file))
                 (alita-obsidian-render-embed-body slot nil file width)
                 (overlay-put slot 'image-width width))
                ((member key ancestry) (error "Circular embed %s" target))
@@ -275,7 +275,8 @@
                 (overlay-put slot 'unsubscribe nil)
                 (if (not file)
                     (alita-obsidian-embed--failure slot reason)
-                  (when force (clear-image-cache file))
+                  (when (and force (fboundp 'clear-image-cache))
+                    (clear-image-cache file))
                   (overlay-put slot 'image-file file)
                   (alita-obsidian-embed--fit slot)))))
           force))

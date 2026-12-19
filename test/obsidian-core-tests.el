@@ -105,7 +105,9 @@
           (dotimes (_ 2)
             (alita-obsidian-parse "/tmp/example.md" "x\ny"
                                   (lambda (&rest reply) (push reply replies))))
-          (cl-loop repeat 100 until (= 4 (length replies)) do (accept-process-output nil .02))
+          (with-timeout (8 (ert-fail "Incomplete parser stream"))
+            (while (< (length replies) 4)
+              (accept-process-output nil .02)))
           (let ((expected '((nil t nil) ((((type . "\u6587\u5b57"))) nil nil))))
             (should (equal replies (append expected expected)))))
       (alita-obsidian-process-stop)
@@ -293,6 +295,34 @@
       (should (equal (buffer-string) "disk\n"))
       (alita-obsidian--check reader)
       (should (= 3 (length requests))))))
+
+(ert-deftest obs-core-timeout-restarts-idle-worker ()
+  (let ((alita-obsidian-process--pending (make-hash-table :test #'eql))
+        (alita-obsidian-process--worker nil)
+        (process-environment (copy-sequence process-environment))
+        replacement)
+    (setenv "ALITA_OBSIDIAN_PARSER" "/bin/cat")
+    (unwind-protect
+        (cl-letf (((symbol-function 'process-send-string) #'ignore))
+          (let* ((worker (alita-obsidian-process-start))
+                 (id (alita-obsidian-process-request
+                      nil (lambda (_ error)
+                            (when error
+                              (setq replacement (alita-obsidian-process-start))))))
+                 (timer (alita-obsidian-process--request-timer
+                         (gethash id alita-obsidian-process--pending))))
+            (alita-obsidian-process--finish id '((done)) nil)
+            (apply (timer--function timer) (timer--args timer))
+            (should (process-live-p worker))
+            (setq timer (alita-obsidian-process--request-timer
+                         (gethash id alita-obsidian-process--pending)))
+            (timer-event-handler timer)
+            (should-not (process-live-p worker))
+            (should (process-live-p replacement))
+            (alita-obsidian-process-request nil #'ignore)
+            (apply (timer--function timer) (timer--args timer))
+            (should (eq replacement (alita-obsidian-process-start)))))
+      (alita-obsidian-process-stop))))
 
 (ert-deftest obs-core-cancel-reader-and-isolate-timeout ()
   (let ((alita-obsidian-process--pending (make-hash-table :test #'eql))

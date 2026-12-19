@@ -73,12 +73,22 @@
 
 (defun alita-md--dired-visit (visit command file)
   "Keep Dired's bindings while making its file visit a user command."
-  (funcall visit (if (memq command '(find-file find-file-other-window))
+  (funcall visit (if (memq command '(find-file find-file-other-window find-file-other-frame))
                      (lambda (name) (funcall-interactively command name))
                    command)
            file))
 
+(declare-function dired-get-file-for-visit "dired" ())
+
+(defun alita-md--dired-display (display)
+  "Preview a Vault note without selecting its window."
+  (if-let* ((path (and (called-interactively-p 'any)
+                       (alita-md--reader-file (dired-get-file-for-visit)))))
+      (display-buffer (save-window-excursion (alita-md--open-reader path)) t)
+    (funcall display)))
+
 (with-eval-after-load 'dired
+  (advice-add 'dired-display-file :around #'alita-md--dired-display)
   (advice-add 'dired--find-file :around #'alita-md--dired-visit))
 
 (defvar argi)

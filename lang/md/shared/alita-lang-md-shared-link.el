@@ -57,12 +57,16 @@ reproduces the depth-first order of `directory-files-recursively'."
                               (file-error nil))))
       (iter-yield nil)
       (if (file-directory-p path)
-          (when (alita-md-link--subdir-p path) (push path dirs))
+          (when (alita-md-link--subdir-p path)
+            (push (file-name-as-directory path) dirs))
         (push path (gethash (alita-md-link--key path) index))))
-    (dolist (sub (nreverse dirs))
-      (iter-yield nil)
-      (when (alita-md-link--subdir-p sub)
-        (iter-yield-from (alita-md-link-build-index sub index))))))
+    ;; Native recursion sorts directory names with their trailing slash,
+    ;; so "a-b/" precedes "a/".  Visit in reverse because we push files.
+    (dolist (directory (sort dirs #'string>))
+      (let ((sub (directory-file-name directory)))
+        (iter-yield nil)
+        (when (alita-md-link--subdir-p sub)
+          (iter-yield-from (alita-md-link-build-index sub index)))))))
 
 (defun alita-md-link-nearest (root dir names &optional skip-current)
   "Find NAMES by suffix under ROOT, preferring the closest tree to DIR.

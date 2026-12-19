@@ -28,7 +28,17 @@
       (error (message "Obsidian callback failed: %s" (error-message-string err))))))
 
 (defun alita-obsidian-process--timeout (id)
-  (run-at-time 90 nil #'alita-obsidian-process--finish id nil "Parser timed out"))
+  (let (timer)
+    (setq timer
+          (run-at-time
+           90 nil
+           (lambda ()
+             (when-let* ((request (gethash id alita-obsidian-process--pending))
+                         ((eq timer (alita-obsidian-process--request-timer request))))
+               ;; Retire a stalled worker before the callback can retry.
+               (if (= 1 (hash-table-count alita-obsidian-process--pending))
+                   (alita-obsidian-process-stop "Parser timed out")
+                 (alita-obsidian-process--finish id nil "Parser timed out"))))))))
 
 (defun alita-obsidian-process-stop (&optional reason)
   "Stop the parser and notify outstanding callers of REASON."
