@@ -1,7 +1,9 @@
-;;; alita-languages-markdown-obsidian.el --- Obsidian wiki links -*- lexical-binding: t; -*-
+;;; alita-lang-md-edit-obsidian.el --- Obsidian wiki links -*- lexical-binding: t; -*-
 
 (require 'seq)
 (require 'subr-x)
+
+(require 'alita-lang-md-shared-vault)
 
 (defvar obsidian-markdown-following-link nil)
 (defvar-local obsidian-markdown-buffer-p nil
@@ -11,11 +13,7 @@
   "Record Vault membership for the current Markdown buffer."
   (setq obsidian-markdown-buffer-p
         (and buffer-file-name
-             (let ((locate-dominating-stop-dir-regexp "\\`\\'"))
-               (locate-dominating-file
-                (file-name-directory buffer-file-name)
-                (lambda (directory)
-                  (file-directory-p (expand-file-name ".obsidian" directory)))))
+             (alita-md-vault-root buffer-file-name)
              t)))
 
 (defun obsidian-markdown-follow-wiki-link (follow name &optional other)
@@ -119,4 +117,4 @@ the starting subtree for FILENAME."
   (advice-add 'markdown-convert-wiki-link-to-filename
               :around #'obsidian-markdown-resolve-wiki-link))
 
-(provide 'alita-languages-markdown-obsidian)
+(provide 'alita-lang-md-edit-obsidian)

@@ -83,6 +83,8 @@
   (dolist (pkg '(markdown-mode ef-themes consult orderless vertico vertico-posframe
                  kkp ace-jump-mode ace-window multiple-cursors dashboard nerd-icons ghostel))
     (should (package-installed-p pkg)))
+  (load (expand-file-name "test/md-routing.el" user-emacs-directory))
+  (alita-test-md-routing)
   (call-interactively #'ui-toggle-file-tree)
   (should (alita-install-test--tree-visible))
   (call-interactively #'ui-toggle-file-tree)

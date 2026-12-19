@@ -60,13 +60,19 @@ run() {
         ALITA_HERDR_REV="$herdr_rev" ALITA_TREE_REV="$tree_rev" "$@")
 }
 
-herdr_rev=23dea66b9a0724572ae1ff89838e8dc8ec53abfe
+herdr_rev=8de3c2882405745ec1caf84283a5e692c0f3a75e
 tree_rev=84e2ef3e7ee1819d7d0c301fbe8efbcfe3ebb063
 phase=local-cache
 run "$root/cache" local-cache "$emacs" -Q --batch -L "$root/config/core" \
     -l "$root/config/test/strict-ert.el" -l "$root/config/test/local-cache-tests.el" \
-    --eval "(alita-check-run '(alita-local-cache-publishes-complete-plugin-versions
-                               alita-local-cache-loads-native-code-built-before-byte-code))"
+    -L "$root/config/test" -l md-layout-tests \
+    --eval '(let ((default-directory
+                   (expand-file-name "../" (file-name-directory (locate-library "md-layout-tests")))))
+              (alita-check-run
+               (quote (alita-local-cache-publishes-complete-plugin-versions
+                       alita-local-cache-loads-native-code-built-before-byte-code
+                       md-layout-tree md-layout-controls md-layout-cold-open
+                       obs-review-process-boundary))))'
 test "$(cat "$root/results")" = local-cache
 echo "PASS $phase"
 

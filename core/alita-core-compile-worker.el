@@ -117,7 +117,7 @@ two waiters cannot delete a fresh lock."
 The two entry files are left alone: their value is the `use-package'
 expansion at startup, which the byte compiler cannot reproduce."
   (let (files)
-    (dolist (directory '("core" "editor" "keys" "languages" "themes"
+    (dolist (directory '("core" "editor" "keys" "languages" "lang" "themes"
                          "ui" "integrations"))
       (let ((path (expand-file-name directory config-compile--root)))
         (when (file-directory-p path)

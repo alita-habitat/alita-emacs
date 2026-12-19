@@ -1,4 +1,4 @@
-;;; alita-languages-markdown-lsp.el --- Markdown Oxide LSP -*- lexical-binding: t; -*-
+;;; alita-lang-md-edit-lsp.el --- Markdown Oxide LSP -*- lexical-binding: t; -*-
 
 (require 'cl-lib)
 (require 'seq)
@@ -100,4 +100,4 @@
 
 (add-hook 'markdown-mode-hook #'markdown-lsp-oxide-maybe-start)
 
-(provide 'alita-languages-markdown-lsp)
+(provide 'alita-lang-md-edit-lsp)
