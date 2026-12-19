@@ -169,7 +169,27 @@
                                               "Other#Parent#some-title"))))
      (should (= 2 (xref-location-line (xref-item-location item)))))
    (should-error (xref-backend-definitions 'alita-obsidian "Other#Parent#Wrong")
-                 :type 'user-error)))
+                 :type 'user-error)
+   ;; The reader can refresh before auto-revert catches up.
+   (let ((create-lockfiles nil))
+     (with-temp-buffer
+       (insert-file-contents dest t)
+       (set-buffer-modified-p nil)
+       (with-temp-file dest (insert "Intro\n# Parent\n## Renamed\n"))
+       (cl-flet ((jump-line (id)
+                   (with-current-buffer origin
+                     (xref-location-line
+                      (xref-item-location
+                       (car (xref-backend-definitions 'alita-obsidian id)))))))
+         (should (= 3 (jump-line "Other#Parent#Renamed")))
+         (should-not (buffer-modified-p))
+         (should (looking-at "# Parent"))
+         (erase-buffer)
+         (insert "# Draft\n")
+         (with-temp-file dest (insert "# Disk\n"))
+         (should (= 1 (jump-line "Other#Draft")))
+         (should (buffer-modified-p))
+         (should (equal (buffer-string) "# Draft\n")))))))
 
 (ert-deftest alita-nav-routed-reader ()
   (require 'alita-lang-md-obsidian)
