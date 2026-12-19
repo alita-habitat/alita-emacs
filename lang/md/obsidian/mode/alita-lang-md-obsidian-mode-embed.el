@@ -223,6 +223,8 @@ The link header itself still belongs to the enclosing note."
 
 (autoload 'alita-obsidian-service-image-fetch "alita-lang-md-obsidian-service-image")
 
+(autoload 'alita-obsidian-service-image-watch "alita-lang-md-obsidian-service-image")
+
 (defun alita-obsidian-image-refresh ()
   "Download the remote image at point again, keeping it visible until success."
   (interactive)
@@ -261,7 +263,13 @@ The link header itself still belongs to the enclosing note."
       (define-key map key #'alita-obsidian-image-retry))
     map))
 
+(defun alita-obsidian-embed--unwatch (slot)
+  (when-let* ((cancel (overlay-get slot 'image-unwatch)))
+    (overlay-put slot 'image-unwatch nil)
+    (funcall cancel)))
+
 (defun alita-obsidian-embed--failure (slot reason)
+  (alita-obsidian-embed--unwatch slot)
   (overlay-put slot 'image-file nil)
   (overlay-put slot 'image-width nil)
   (alita-obsidian-render-embed-body
@@ -285,6 +293,14 @@ The link header itself still belongs to the enclosing note."
               (alita-obsidian-render-embed-body slot nil file width))
             (overlay-put slot 'image-width width))
         (error (alita-obsidian-embed--failure slot (error-message-string err)))))))
+
+(defun alita-obsidian-embed--published (slot)
+  ;; Pending readers get their own completion callback for this publication.
+  (when (and (overlay-buffer slot) (not (overlay-get slot 'request)))
+    (with-current-buffer (overlay-buffer slot)
+      (overlay-put slot 'image-width nil)
+      (unless alita-obsidian-embed--paused
+        (alita-obsidian-embed--fit slot)))))
 
 (defun alita-obsidian-embed--fetch-error (slot reason)
   (if (overlay-get slot 'image-file)
@@ -310,6 +326,10 @@ The link header itself still belongs to the enclosing note."
                 (if (not file)
                     (alita-obsidian-embed--fetch-error slot reason)
                   ;; The cache path and layout can be unchanged for new bytes.
+                  (alita-obsidian-embed--unwatch slot)
+                  (overlay-put slot 'image-unwatch
+                               (alita-obsidian-service-image-watch
+                                file (lambda () (alita-obsidian-embed--published slot))))
                   (overlay-put slot 'image-width nil)
                   (overlay-put slot 'image-file file)
                   (alita-obsidian-embed--fit slot)))))
@@ -328,6 +348,7 @@ The link header itself still belongs to the enclosing note."
   (setq alita-obsidian-embed--slots
         (cl-delete-if (lambda (slot)
                         (unless (overlay-buffer slot)
+                          (alita-obsidian-embed--unwatch slot)
                           (alita-obsidian-embed--unsubscribe slot)
                           t))
                       alita-obsidian-embed--slots)))
@@ -386,6 +407,7 @@ With IMAGES-ONLY, limit layout updates to previously displayed images."
     (cancel-timer alita-obsidian-embed--timer)
     (setq alita-obsidian-embed--timer nil))
   (mapc #'alita-obsidian-embed--unsubscribe alita-obsidian-embed--slots)
+  (mapc #'alita-obsidian-embed--unwatch alita-obsidian-embed--slots)
   (mapc #'delete-overlay alita-obsidian-embed--slots)
   (setq alita-obsidian-embed--slots nil))
 
@@ -419,6 +441,9 @@ With IMAGES-ONLY, limit layout updates to previously displayed images."
   (setq alita-obsidian-embed--paused nil)
   (alita-obsidian-embed--prune)
   (dolist (slot alita-obsidian-embed--slots)
+    (when (and (overlay-get slot 'remote) (overlay-get slot 'image-file)
+               (not (overlay-get slot 'image-width)))
+      (alita-obsidian-embed--fit slot))
     (when (overlay-get slot 'resume)
       (overlay-put slot 'resume nil)
       (if (overlay-get slot 'remote)

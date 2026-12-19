@@ -16,6 +16,17 @@
 (defvar alita-obsidian-service-image--queue nil)
 (defvar alita-obsidian-service-image--active 0)
 
+(defvar alita-obsidian-service-image--watchers (make-hash-table :test #'equal))
+
+(defun alita-obsidian-service-image-watch (file callback)
+  "Call CALLBACK on each successful publication of FILE until canceled.
+Return a zero-argument function that removes this subscription."
+  (let ((watchers alita-obsidian-service-image--watchers))
+    (push callback (gethash file watchers))
+    (lambda ()
+      (let ((rest (delq callback (gethash file watchers))))
+        (if rest (puthash file rest watchers) (remhash file watchers))))))
+
 (defun alita-obsidian-service-image--valid-p (file)
   "Check format boundaries for both cached and newly downloaded images.
 Read at most 64 header bytes and 12 trailer bytes on the reader thread."
@@ -51,6 +62,12 @@ Read at most 64 header bytes and 12 trailer bytes on the reader thread."
     (ignore-errors (delete-file temp))
     (cl-decf alita-obsidian-service-image--active))
   (run-at-time 0 nil #'alita-obsidian-service-image--pump)
+  ;; Notify existing displays before the requesting readers install theirs.
+  (when file
+    (dolist (watch (gethash file alita-obsidian-service-image--watchers))
+      (condition-case failure
+          (funcall watch)
+        (error (message "Image watcher: %s" (error-message-string failure))))))
   (dolist (entry (alita-obsidian-service-image--listeners job))
     (when (car entry)
       (condition-case failure
@@ -98,6 +115,16 @@ Read at most 64 header bytes and 12 trailer bytes on the reader thread."
     (condition-case err
         (progn
           (make-directory dir t)
+          ;; Discard only a known broken regular file before starting curl.
+          ;; Any file arriving during the download still requires decoding.
+          (when-let* ((attrs (file-attributes file))
+                      ((null (file-attribute-type attrs)))
+                      ((file-regular-p file))
+                      ((<= (file-attribute-size attrs) alita-obsidian-process-image-max-bytes))
+                      ((not (alita-obsidian-service-image--valid-p file)))
+                      ;; Compare mtime through device ID, ignoring read access time.
+                      ((equal (nthcdr 5 attrs) (nthcdr 5 (file-attributes file)))))
+            (delete-file file))
           (let ((temp (make-temp-file (expand-file-name ".download-" dir))))
             (setf (alita-obsidian-service-image--temp job) temp)
             (cl-incf alita-obsidian-service-image--active)

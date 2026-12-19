@@ -7,6 +7,8 @@
 (require 'alita-lang-md)
 (require 'alita-lang-md-obsidian-mode)
 (require 'alita-lang-md-obsidian-render)
+;; Load both image APIs before substituting the fetch function.
+(require 'alita-lang-md-obsidian-service-image)
 
 (defmacro alita-image-view-test-with (node &rest body)
   (declare (indent 1))
