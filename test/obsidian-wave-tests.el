@@ -13,8 +13,8 @@
 
 (ert-deftest obs-wave-live-dashboard ()
   (let* ((root (make-temp-file "vault-wave" t))
-         (dash (expand-file-name "Demo.md" root))
-         (card (expand-file-name "sub/Tasks/123.md" root))
+         (dash (expand-file-name "Gemini/Habitat/Emacs/Emacs.md" root))
+         (card (expand-file-name "sub/Tasks/123.md" (file-name-directory dash)))
          reader)
     (save-window-excursion
       (unwind-protect
@@ -63,6 +63,7 @@
                   (delete-file card)
                   (obs-wave-wait (lambda () (not (badge))))))))
         (when (buffer-live-p reader) (kill-buffer reader))
+        (alita-obsidian-process-stop)
         (delete-directory root t)))))
 
 (ert-deftest obs-wave-status-fields ()
