@@ -35,18 +35,20 @@
 
 (defun alita-obsidian-wave--update (file overlays stamp)
   "Request FILE asynchronously.  Discard responses superseded by another STAMP."
-  (let (badge)
-    (alita-obsidian-parse
-     file nil
-     (lambda (nodes done error)
-       (dolist (node nodes)
-         (when (equal (alist-get 'type node) "yaml")
-           (setq badge (alita-obsidian-wave--badge (alist-get 'value node)))))
-       (when done
-         (dolist (ov overlays)
-           (when (and (overlay-buffer ov) (eq stamp (overlay-get ov 'wave-stamp)))
-             (overlay-put ov 'before-string (unless error badge))
-             (when error (overlay-put ov 'wave-stamp nil)))))))))
+  (when-let* ((reader (overlay-buffer (car overlays))))
+    (with-current-buffer reader
+      (let (badge)
+        (alita-obsidian-parse
+         file nil
+         (lambda (nodes done error)
+           (dolist (node nodes)
+             (when (equal (alist-get 'type node) "yaml")
+               (setq badge (alita-obsidian-wave--badge (alist-get 'value node)))))
+           (when done
+             (dolist (ov overlays)
+               (when (and (overlay-buffer ov) (eq stamp (overlay-get ov 'wave-stamp)))
+                 (overlay-put ov 'before-string (unless error badge))
+                 (when error (overlay-put ov 'wave-stamp nil)))))))))))
 
 (defun alita-obsidian-wave--poll (cards root)
   (maphash
@@ -159,6 +161,7 @@
 
 (defun alita-obsidian-wave-setup ()
   "Enable live task badges in this Obsidian reader."
+  (add-hook 'alita-obsidian-before-refresh-hook #'alita-obsidian-wave--clear nil t)
   (add-hook 'alita-obsidian-after-render-hook #'alita-obsidian-wave--refresh nil t)
   (add-hook 'kill-buffer-hook #'alita-obsidian-wave--clear nil t)
   (add-hook 'change-major-mode-hook #'alita-obsidian-wave--clear nil t))

@@ -7,21 +7,28 @@
 (defvar alita-obsidian-process--serial 0)
 (defvar alita-obsidian-process--pending (make-hash-table :test #'eql))
 
+(cl-defstruct alita-obsidian-process--request owner callback timer)
+
+(defun alita-obsidian-process-cancel-buffer ()
+  "Forget pending parses submitted by the current buffer without notifying callers."
+  (maphash (lambda (id request)
+             (when (eq (current-buffer) (alita-obsidian-process--request-owner request))
+               (cancel-timer (alita-obsidian-process--request-timer request))
+               (remhash id alita-obsidian-process--pending)))
+           alita-obsidian-process--pending))
+
 (defun alita-obsidian-process--finish (id response error-message)
   (when-let* ((request (gethash id alita-obsidian-process--pending)))
-    (cancel-timer (cdr request))
+    (cancel-timer (alita-obsidian-process--request-timer request))
     (if (or error-message (alist-get 'error response) (eq t (alist-get 'done response)))
         (remhash id alita-obsidian-process--pending)
-      (setcdr request (alita-obsidian-process--timeout id)))
+      (setf (alita-obsidian-process--request-timer request) (alita-obsidian-process--timeout id)))
     (condition-case err
-        (funcall (car request) response error-message)
+        (funcall (alita-obsidian-process--request-callback request) response error-message)
       (error (message "Obsidian callback failed: %s" (error-message-string err))))))
 
 (defun alita-obsidian-process--timeout (id)
-  (run-at-time 90 nil
-               (lambda ()
-                 (when (gethash id alita-obsidian-process--pending)
-                   (alita-obsidian-process-stop "Parser timed out")))))
+  (run-at-time 90 nil #'alita-obsidian-process--finish id nil "Parser timed out"))
 
 (defun alita-obsidian-process-stop (&optional reason)
   "Stop the parser and notify outstanding callers of REASON."
@@ -98,7 +105,9 @@
   (let ((id (cl-incf alita-obsidian-process--serial)))
     (condition-case err
         (let ((worker (alita-obsidian-process-start)))
-          (puthash id (cons callback (alita-obsidian-process--timeout id))
+          (puthash id (make-alita-obsidian-process--request
+                       :owner (current-buffer) :callback callback
+                       :timer (alita-obsidian-process--timeout id))
                    alita-obsidian-process--pending)
           (condition-case send-error
               (process-send-string worker

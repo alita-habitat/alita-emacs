@@ -87,3 +87,13 @@
         (funcall (car callbacks) '(((type . "yaml") (value . "task_id: T01\nstatus: Done"))) t nil)
         (funcall (cadr callbacks) nil t "late failure")
         (should (string-prefix-p "✓" (overlay-get ov 'before-string)))))))
+
+(ert-deftest obs-wave-poll-submits-in-owning-reader ()
+  (with-temp-buffer
+    (let ((reader (current-buffer)) (ov (make-overlay 1 1)) owner)
+      ;; Timer dispatch can run while another reader is current.
+      (with-temp-buffer
+        (cl-letf (((symbol-function 'alita-obsidian-parse)
+                   (lambda (&rest _) (setq owner (current-buffer)))))
+          (alita-obsidian-wave--update "card" (list ov) 'stamp)
+          (should (eq owner reader)))))))
