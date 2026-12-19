@@ -112,6 +112,31 @@ cat > "$configured/.emacs.d/package-sources.el" <<EOF
         (herdr-emacs :url "file://$root/herdr" :lisp-dir "src" :rev "$herdr_rev")))
 EOF
 check_action "$configured" first-start
+
+# Cold UI visits need installed Markdown and both plugins, but no user parser.
+phase=md-visit
+mkdir -p "$root/visit/.local/bin"
+parser="$root/visit/.local/bin/obsidian-parser"
+cat > "$parser" <<'PARSER'
+#!/bin/sh
+while read -r request; do
+    id=$(printf %s "$request" | /usr/bin/sed 's/.*"id": *\([0-9]*\).*/\1/')
+    printf '{"id":%s,"nodes":[{"type":"paragraph","value":"Native visit","position":{"start":{"line":1,"offset":0}}}],"done":true}\n' "$id"
+done
+PARSER
+chmod 700 "$parser"
+config="$configured/.emacs.d"
+elpa="$configured/.emacs.cache/elpa"
+run "$root/visit" "$phase" "$emacs" -Q --batch \
+    -L "$elpa/herdr-emacs/src" -L "$elpa/alita-file-tree/src" -L "$elpa"/markdown-mode-* \
+    -L "$config/lang/md" -L "$config/ui/icons" -L "$config/ui/dashboard" \
+    -L "$config/integrations/herdr" -l "$config/test/strict-ert.el" \
+    -l "$config/test/md-visit-tests.el" \
+    --eval "(alita-check-run '(md-visit-native md-visit-parser-discovery md-visit-cli))"
+echo "$phase" >> "$root/expected"
+diff -u "$root/expected" "$root/results"
+echo "PASS $phase"
+
 check_action "$configured" reuse
 check_action "$configured" rebuild
 check_action "$configured" reuse

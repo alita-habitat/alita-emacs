@@ -57,9 +57,14 @@
              (alita-md--reader-available-p))
     (expand-file-name file)))
 
+(declare-function recentf-add-file "recentf" (filename))
+
 (defun alita-md--open-reader (file)
   (alita-md--start)
-  (alita-obsidian-open file))
+  (prog1 (alita-obsidian-open file)
+    ;; A reader has no buffer-file-name for recentf's find-file hook.
+    (when (bound-and-true-p recentf-mode)
+      (recentf-add-file file))))
 
 (defvar alita-md--visit-target nil
   "File selected by a UI callback that calls find-file noninteractively.")

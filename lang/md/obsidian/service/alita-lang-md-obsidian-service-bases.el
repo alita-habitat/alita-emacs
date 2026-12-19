@@ -12,6 +12,15 @@
 (defvar alita-obsidian-bases-program "obsidian"
   "Executable for official Obsidian CLI queries.")
 
+(defun alita-obsidian-bases--program ()
+  "Resolve the default CLI for GUI sessions with a minimal search path."
+  (if (equal alita-obsidian-bases-program "obsidian")
+      (or (executable-find "obsidian")
+          (executable-find "/usr/local/bin/obsidian")
+          (executable-find (expand-file-name "~/.local/bin/obsidian"))
+          alita-obsidian-bases-program)
+    alita-obsidian-bases-program))
+
 (defun alita-obsidian-bases-command (target source)
   "Build an argument list for TARGET inside SOURCE's vault."
   (let* ((root (or (alita-md-vault-root source) (error "No vault for %s" source)))
@@ -23,7 +32,7 @@
                  (string-suffix-p ".base" file t)
                  (file-regular-p file) (file-in-directory-p file root))
       (error "Missing or external Base: %s" (car parts)))
-    (append (list alita-obsidian-bases-program
+    (append (list (alita-obsidian-bases--program)
                   (concat "vault=" (file-name-nondirectory (directory-file-name root)))
                   "base:query" (concat "path=" (file-relative-name file root))
                   "format=json")

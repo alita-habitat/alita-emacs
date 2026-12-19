@@ -15,7 +15,8 @@
           "\n"))
 
 (ert-deftest alita-bases-command ()
-  (cl-letf (((symbol-function 'alita-md-vault-root) (lambda (_) "/Vault A/"))
+  (cl-letf (((symbol-function 'executable-find) #'ignore)
+            ((symbol-function 'alita-md-vault-root) (lambda (_) "/Vault A/"))
             ((symbol-function 'alita-md-resolve-link)
              (lambda (name source &optional _root)
                (should (equal source "/Vault A/Note.md"))

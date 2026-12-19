@@ -4,7 +4,7 @@ check:
 	trap 'rm -f "$$results"' EXIT; \
 	ALITA_REPORT="$$results" sh test/install-regression.sh; \
 	printf '%s\n' local-cache install-herdr missing-tree install-tree standalone \
-	    first-start reuse rebuild reuse | diff -u - "$$results" || \
+	    first-start md-visit reuse rebuild reuse | diff -u - "$$results" || \
 	    { echo 'FAIL missing or unexpected check phases' >&2; exit 1; }; \
 	echo 'PASS all required phases'
 
