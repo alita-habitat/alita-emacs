@@ -1,4 +1,4 @@
-;;; md-layout.el --- Static checks for lang/md -*- lexical-binding: t; -*-
+;;; md-layout.el --- Project naming and Markdown architecture checks -*- lexical-binding: t; -*-
 (require 'cl-lib)
 (require 'subr-x)
 
@@ -32,6 +32,66 @@
     (setq form (cdr form)))
   (when form (funcall visit form)))
 
+(defun md-layout-forms (file)
+  "Read top-level forms in FILE without loading it."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (set-syntax-table emacs-lisp-mode-syntax-table)
+    (goto-char (point-min))
+    (when (looking-at "#!") (forward-line))
+    (cl-loop while (progn (forward-comment (point-max)) (not (eobp)))
+             collect (read (current-buffer)))))
+
+(defun md-layout-project-name-p (path forms)
+  "Check PATH and its top-level feature declarations in FORMS."
+  (let* ((case-fold-search nil)
+         (base (file-name-base path))
+         (dir (file-name-directory path))
+         (prefix (when dir (concat "alita-" (subst-char-in-string
+                                             ?/ ?- (directory-file-name dir)))))
+         (provides (cl-loop for form in forms
+                            when (memq (car-safe form) '(provide provide-theme))
+                            collect (list (car form) (cadr form))))
+         (matches (equal provides `((provide ',(intern base))))))
+    (and (string-match-p "\\`[a-z0-9]+\\(?:-[a-z0-9]+\\)*\\'" base)
+         (cond
+          ((member path '("init.el" "early-init.el")) (null provides))
+          ((equal path "themes/matrix/matrix-theme.el")
+           (equal provides '((provide-theme 'matrix))))
+          ((equal path "ui/file-tree/file-tree.el") matches)
+          ;; Test suites and command-line scripts can be loaded directly.
+          ((string-match-p "\\`\\(?:test\\|tools\\)/" path) (or (null provides) matches))
+          (t (and prefix matches
+                  (or (equal base prefix) (string-prefix-p (concat prefix "-") base))))))))
+
+(defun md-layout-project-errors (root)
+  "Check project Lisp files under ROOT, excluding local and generated files."
+  (let (errors)
+    (dolist (file (directory-files-recursively
+                   root "\\.el\\'" nil
+                   (lambda (dir)
+                     (not (member (file-relative-name dir root)
+                                  '(".git" "user-lisp" "eln-cache"))))))
+      (let ((path (file-relative-name file root)))
+        (unless (or (equal path "package-sources.el")
+                    (md-layout-project-name-p path (md-layout-forms file)))
+          (push (list 'name path) errors))))
+    errors))
+
+(defun md-layout-struct-symbols (form)
+  "Collect the type and generated definitions without evaluating FORM."
+  (let ((symbols (list (if (consp (cadr form)) (caadr form) (cadr form)))))
+    ;; Let cl-defstruct resolve optional constructors and slot prefixes.
+    ;; Only descend through definition containers, never into function bodies.
+    (cl-labels ((index (definition)
+                  (pcase (car-safe definition)
+                    ((or 'progn 'eval-and-compile) (mapc #'index (cdr definition)))
+                    ((or 'define-inline 'defun 'cl-defun 'cl-defsubst 'defvar)
+                     (push (cadr definition) symbols))
+                    ('defalias (push (cadadr definition) symbols)))))
+      (index (macroexpand-1 form)))
+    (nreverse symbols)))
+
 (defun md-layout-errors (root)
   "Return naming, dependency and cycle violations under ROOT."
   (let ((owners (make-hash-table :test 'eq))
@@ -48,7 +108,7 @@
              (base (file-name-base file))
              (feature (intern base))
              (layer (md-layout-layer base))
-             forms provides)
+             (forms (md-layout-forms file)) provides)
         (unless (and (member (car (split-string path "/"))
                              '("alita-lang-md.el" "edit" "obsidian" "shared"))
                      (if dir (or (equal base prefix) (string-prefix-p (concat prefix "-") base))
@@ -56,22 +116,20 @@
                      (or (equal base "alita-lang-md") (not (eq layer 'entry)))
                      (or (not (eq layer 'obsidian)) (equal base "alita-lang-md-obsidian")))
           (push (list 'name path) errors))
-        (with-temp-buffer
-          (insert-file-contents file)
-          (emacs-lisp-mode)
-          (goto-char (point-min))
-          (while (progn (forward-comment (point-max)) (not (eobp)))
-            (let ((form (read (current-buffer))))
-              (push form forms)
-              (pcase (car-safe form)
-                ('provide (push (cadr form) provides))
-                ((or 'defun 'defmacro 'defsubst 'cl-defun 'defvar 'defvar-local
-                     'defconst 'defcustom 'defface 'define-derived-mode 'define-minor-mode)
-                 (let ((sym (cadr form)))
-                   (puthash sym feature owners)
-                   (when (and (assq layer (nthcdr 3 md-layout-layers))
-                              (not (string-prefix-p "alita-obsidian-" (symbol-name sym))))
-                     (push (list 'name path sym) errors))))))))
+        (dolist (form forms)
+          (pcase (car-safe form)
+            ('provide (push (cadr form) provides))
+            ((or 'defun 'defmacro 'defsubst 'cl-defun 'defvar 'defvar-local
+                 'defconst 'defcustom 'defface 'define-derived-mode 'define-minor-mode
+                 'cl-defstruct)
+             (let* ((decls (if (eq (car form) 'cl-defstruct)
+                               (md-layout-struct-symbols form)
+                             (list (cadr form))))
+                    (sym (car decls)))
+               (dolist (decl decls) (puthash decl feature owners))
+               (when (and (assq layer (nthcdr 3 md-layout-layers))
+                          (not (string-prefix-p "alita-obsidian-" (symbol-name sym))))
+                 (push (list 'name path sym) errors))))))
         (unless (equal provides (list (list 'quote feature)))
           (push (list 'name path provides) errors))
         (puthash feature feature owners)
