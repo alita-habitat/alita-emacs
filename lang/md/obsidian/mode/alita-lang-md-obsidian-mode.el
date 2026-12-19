@@ -254,9 +254,12 @@ middle until the last insertion so markers in the tail follow the edit."
             (error (alita-obsidian--fail (error-message-string err)))))))))
 
 (defun alita-obsidian-refresh (&rest _)
-  "Refresh from unsaved source text, falling back to the disk file."
+  "Refresh from unsaved source text, falling back to the disk file.
+Interactively, also retry failed embedded note parses."
   (interactive)
   (run-hooks 'alita-obsidian-before-refresh-hook)
+  (when (called-interactively-p 'any)
+    (alita-obsidian-embed-retry-failed-notes))
   (alita-obsidian--cancel)
   (let* ((buffer (current-buffer))
          (draft (alita-obsidian--draft))

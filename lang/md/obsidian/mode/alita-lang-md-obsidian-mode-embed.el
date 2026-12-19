@@ -81,7 +81,9 @@
          (with-current-buffer (overlay-buffer slot)
            (condition-case err
                (progn
-                 (when failure (error "Parse failed %s" failure))
+                 (when failure
+                   (overlay-put slot 'parse-failed t)
+                   (error "Parse failed %s" failure))
                  (push nodes chunks)
                  (when done
                    (alita-obsidian-embed--insert
@@ -189,6 +191,7 @@
                 (overlay-put slot 'image-width width))
             (overlay-put slot 'image-width nil)
             (overlay-put slot 'stamp stamp)
+            (overlay-put slot 'parse-failed nil)
             (overlay-put slot 'request nil)
             (unless (and attrs (file-regular-p file))
               (error "Missing %s %s" (if imagep "image" "note") path))
@@ -354,6 +357,13 @@ With IMAGES-ONLY, limit layout updates to previously displayed images."
   (mapc #'alita-obsidian-embed--unsubscribe alita-obsidian-embed--slots)
   (mapc #'delete-overlay alita-obsidian-embed--slots)
   (setq alita-obsidian-embed--slots nil))
+
+(defun alita-obsidian-embed-retry-failed-notes ()
+  "Queue failed parses for retry if their slots survive the host refresh."
+  (dolist (slot alita-obsidian-embed--slots)
+    (when (overlay-get slot 'parse-failed)
+      (overlay-put slot 'stamp nil)
+      (overlay-put slot 'resume t))))
 
 (defun alita-obsidian-embed--before-refresh ()
   ;; Incremental patches snapshot the old region length across timer slices.
