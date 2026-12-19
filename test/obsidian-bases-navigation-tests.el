@@ -59,7 +59,7 @@
                      (lambda (target _source done)
                        (let ((timer (run-at-time .01 nil done (cdr (assoc target rows)) nil)))
                          (lambda () (cancel-timer timer))))))
-            (switch-to-buffer (setq origin (find-file-noselect panel)))
+            (setq origin (funcall-interactively #'find-file panel))
             (alita-bases-test-wait)
             (goto-char 1)
             (dolist (s '("✅" "T33" "\u4efb\u52a1\u522b\u540d" "\u9879\u76ee\u5165\u53e3" "T31" "T40" "○" "T34"

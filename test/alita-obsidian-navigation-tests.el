@@ -24,7 +24,7 @@
                      ((symbol-function 'alita-obsidian-start) #'ignore)
                      ((symbol-function 'alita-obsidian-open)
                       (lambda (file) (should (equal dest file))
-                        (switch-to-buffer reader) nil)))
+                        (switch-to-buffer reader))))
              (dolist (buf (list origin reader))
                (switch-to-buffer buf)
                (use-local-map (make-sparse-keymap))
@@ -183,7 +183,7 @@
     (alita-obsidian-navigation-setup)
     (run-hooks 'alita-obsidian-after-render-hook)
     (run-hooks 'alita-obsidian-before-refresh-hook)
-    (cl-letf (((symbol-function 'find-file-noselect) (lambda (&rest _) (current-buffer))))
+    (cl-letf (((symbol-function 'find-file) (lambda (&rest _) (current-buffer))))
       (xref-location-marker (make-alita-obsidian-navigation-location
                              :file alita-obsidian-file :line 4)))
     (insert "intro\n" (propertize "Target" 'alita-source alita-obsidian-file 'alita-line 4))

@@ -22,7 +22,7 @@
         (save-window-excursion
           (make-directory (expand-file-name ".obsidian" root))
           (write-region (concat "---\nhidden: true\n---\n# Title" tail) nil file)
-          (setq reader (find-file-noselect file))
+          (setq reader (funcall-interactively #'find-file file))
           (obs-integration-wait reader)
           (should-not (find-buffer-visiting file))
           (should-not (featurep 'markdown-mode))
@@ -67,8 +67,7 @@
           (write-region "" nil (expand-file-name "Tasks.base" root))
           (write-region "#!/bin/sh\n[ \"$2 $3 $4 $5\" = 'base:query path=Tasks.base format=json view=Open' ] || exit 1\necho '[{\"title\":\"[[Note#Section|QueryResult]]\"}]'\n" nil cli)
           (set-file-modes cli #o700)
-          (setq reader (find-file-noselect home))
-          (switch-to-buffer reader)
+          (setq reader (funcall-interactively #'find-file home))
           (obs-integration-wait reader)
           (should (eq (xref-find-backend) 'alita-obsidian))
           (with-timeout (3 (ert-fail (buffer-substring-no-properties (point-min) (point-max))))
@@ -103,7 +102,7 @@
         (save-window-excursion
           (make-directory (expand-file-name ".obsidian" root))
           (write-region body nil file)
-          (setq reader (find-file-noselect file))
+          (setq reader (funcall-interactively #'find-file file))
           (obs-integration-wait reader)
           (with-current-buffer reader
             (let ((initial (buffer-string)))
@@ -143,7 +142,7 @@
          (save-window-excursion
            (make-directory (expand-file-name ".obsidian" root) t)
            (write-region ,text nil file)
-           (setq reader (find-file-noselect file))
+           (setq reader (funcall-interactively #'find-file file))
            (obs-integration-wait reader)
            (with-current-buffer reader ,@body))
        (when (buffer-live-p reader) (kill-buffer reader))
@@ -270,8 +269,7 @@
         (save-window-excursion
           (make-directory (expand-file-name ".obsidian" root))
           (write-region (concat body "\nTail\n") nil file)
-          (setq reader (find-file-noselect file))
-          (switch-to-buffer reader)
+          (setq reader (funcall-interactively #'find-file file))
           (obs-integration-wait reader)
           (goto-char (point-min))
           (search-forward "Grid")
@@ -382,3 +380,52 @@
     (let ((space (- (point) 2)))
       (should (memq 'bold (ensure-list (get-text-property space 'face))))
       (should (equal (get-text-property space 'alita-target) "note.md")))))
+
+(ert-deftest obs-integration-command-line-reader ()
+  (let* ((root (make-temp-file "md-cli" t))
+         (file (expand-file-name "note.md" root))
+         (lib (file-name-directory (locate-library "alita-lang-md"))))
+    (unwind-protect
+        (with-temp-buffer
+          (make-directory (expand-file-name ".obsidian" root))
+          (write-region "# Heading" nil file)
+          (let ((default-directory root))
+            (should
+             (zerop
+              (call-process
+               (expand-file-name invocation-name invocation-directory)
+               nil t nil "-Q" "--batch" "-L" lib "-l" "alita-lang-md"
+               "note.md" "--eval"
+               "(unless (derived-mode-p 'alita-obsidian-mode) (error \"Expected reader\"))"
+               "--visit" "note.md" "--eval"
+               (prin1-to-string
+                `(unless (and (derived-mode-p 'alita-obsidian-mode)
+                              (not (find-buffer-visiting ,file))
+                              (not (featurep 'markdown-mode)))
+                   (error "Expected a cold reader"))))))))
+      (delete-directory root t))))
+
+(ert-deftest obs-integration-workspace-edit ()
+  (require 'eglot)
+  (let* ((root (make-temp-file "md-workspace" t))
+         (file (expand-file-name "note.md" root))
+         (auto-mode-alist nil)
+         (edit '(:range (:start (:line 0 :character 2)
+                         :end (:line 0 :character 5)) :newText "new")))
+    (unwind-protect
+        (save-window-excursion
+          (make-directory (expand-file-name ".obsidian" root))
+          (write-region "# old" nil file)
+          (cl-letf (((symbol-function 'eglot--confirm-server-edits) #'ignore))
+            (eglot--apply-workspace-edit
+             nil `(:documentChanges
+                   [(:textDocument (:uri ,(eglot-path-to-uri file) :version nil)
+                     :edits [,edit])]) 'eglot-rename))
+          (should (find-buffer-visiting file))
+          (with-current-buffer (find-buffer-visiting file)
+            (should (equal "# new" (buffer-string)))
+            (should (buffer-modified-p))))
+      (when-let* ((buf (find-buffer-visiting file)))
+        (with-current-buffer buf (set-buffer-modified-p nil))
+        (kill-buffer buf))
+      (delete-directory root t))))

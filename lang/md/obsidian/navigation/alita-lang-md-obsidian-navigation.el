@@ -38,11 +38,12 @@
     (goto-char (alita-obsidian-navigation--position line))))
 
 (cl-defmethod xref-location-marker ((loc alita-obsidian-navigation-location))
-  ;; The Markdown router invokes the reader before a source buffer exists.
+  ;; Request the same user visit as C-x C-f, scoped to this reader jump.
   ;; Keep display and history under xref's control.
   (let ((file (xref-location-group loc))
         (line (xref-location-line loc)))
-    (with-current-buffer (find-file-noselect file)
+    (with-current-buffer (save-window-excursion
+                           (funcall-interactively #'find-file file))
       (unless (equal alita-obsidian-file file)
         (user-error "Reader unavailable for %s" file))
       (setq alita-obsidian-navigation--pending
